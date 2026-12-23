@@ -6,8 +6,8 @@ _SEPARATORS = re.compile(r"[\s.\-]+")
 
 
 def is_valid_siren(value: str) -> bool:
-    """Return True for nine ASCII digits that satisfy the Luhn check."""
-    if not re.fullmatch(r"[0-9]{9}", value):
+    """Return True for nine ASCII digits, not all zero, that satisfy the Luhn check."""
+    if not re.fullmatch(r"[0-9]{9}", value) or value == "000000000":
         return False
     total = 0
     for position, char in enumerate(reversed(value)):
