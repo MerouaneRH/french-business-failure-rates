@@ -104,6 +104,26 @@ show what was known on a given day.
 
 ## Personal data
 
-Names and addresses are never requested. The text of a judgment is read in memory to find its type
-and is never stored. Notices about natural persons without
-a SIREN are counted, not identified. Published results are aggregates.
+**Never stored.** Names and addresses are not requested from BODACC. The text of a judgment is read in
+memory to find its type. The SIRENE files published by INSEE do contain names: only the useful columns
+are kept, and the published file is deleted as soon as it is loaded, even when the load fails.
+
+**What remains.** A SIREN can lead back to a person when the company is a sole trader. The landing
+files link 178,871 sole traders to 480,866 notices, and 14,206 of them asked INSEE to limit the
+diffusion of their data. Therefore:
+
+- landing files and the RAW layer are never published, and only LOADER and TRANSFORMER can read them;
+- the SIREN stays in the warehouse and never reaches a published mart or the dashboard;
+- published results are aggregates, with small cells hidden;
+- the diffusion status used is the most recent one.
+
+The exact legal obligations have not been checked with a specialist.
+
+## Before the scheduled runs
+
+The disk of a GitHub Actions runner is erased after each run. "Unchanged" files, skipped months and
+the dated SIRENE series only work with durable storage, so phase 4 keeps the landing files in a
+Snowflake stage.
+
+SHA-1 is the checksum published by data.gouv.fr. It detects a cut or damaged file, not a compromised
+source.
