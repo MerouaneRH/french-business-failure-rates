@@ -4,11 +4,18 @@ seeds:
   - name: naf_division_sector
     description: >
       NAF Rev. 2 divisions grouped into the sectors published by Banque de France.
+      Codes are only valid within one naf_version: SIRENE moves to NAF 2025 on 2027-01-05.
       Division 00 is a placeholder found in SIRENE. Agriculture (AZ) is out of scope:
       INSEE publishes no stock of active units for it.
     columns:
+      - name: naf_version
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [NAFRev2]
       - name: naf_division
-        data_tests: [not_null, unique]
+        data_tests: [not_null]
       - name: sector_code
         data_tests:
           - not_null
@@ -23,7 +30,11 @@ seeds:
       Twelve-month failures published by Banque de France, used as an external control total.
       Source: https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10
     columns:
+      - name: period_end
+        data_tests: [not_null]
       - name: sector_code
         data_tests: [not_null]
       - name: failures_12m
+        data_tests: [not_null]
+      - name: published_on
         data_tests: [not_null]

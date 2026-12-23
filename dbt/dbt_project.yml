@@ -17,6 +17,6 @@ seeds:
   business_failures:
     +schema: reference
     naf_division_sector:
-      +column_types: {naf_division: varchar(2), sector_code: varchar(5)}
+      +column_types: {naf_version: varchar(10), naf_division: varchar(2), sector_code: varchar(5)}
     bdf_published_failures:
       +column_types: {sector_code: varchar(5)}
