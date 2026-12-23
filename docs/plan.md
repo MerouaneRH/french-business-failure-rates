@@ -14,9 +14,10 @@ the exact total announced by the API, without duplicates.
 
 | Measure | Result | Consequence |
 |---|---|---|
-| Failures judged Nov 2025 to Oct 2026 | 64,954 against 71,153 published by Banque de France (-8.7%) | the gap is published and explained, not tuned away |
-| Same period one year earlier | 66,423 against 68,083 (-2.4%) | the gap is not stable, see the catch-all label below |
-| With a SIREN, sectors in scope | 60,296 against 69,140 (-12.8%) | coverage is published by sector |
+| Failures judged Nov 2025 to Oct 2026 | 71,634 against 71,153 published by Banque de France (+0.7%) | usable control total, with a tolerance |
+| Same period one year earlier | 68,917 against 68,083 (+1.2%) | the gap is stable |
+| Yearly mean 2010 to 2019 | 58,543 against 59,342 (-1.3%) | long series are comparable |
+| Failures of the last 12 months without a usable SIREN | 4,646, about as many as the sum of the sector gaps (4,178) | coverage is published by sector |
 | Units shown active in SIRENE | 16.9 million | includes dormant units, not a safe denominator |
 | Economically active units, INSEE 2024 | 6.0 million | denominator of the rates |
 | Openings without a usable SIREN | 12.4% in 2008, 5.7% in 2026 | rejected with a reason; a raw trend would mix failures and better identification |
@@ -24,19 +25,21 @@ the exact total announced by the API, without duplicates.
 | Department against postcode | 1,185 of 1,197 equal | BODACC gives the department at the notice date |
 | Failed companies active on the judgment date | 57,034 of 61,238 (50,436 today) | join on the judgment date, not on today's state |
 
-A first count gave a gap of only -0.6%. It was wrong: a filter on the word *ouverture* also kept
-"lists of claims arising after the opening judgment". Two errors offset each other, so a small total
-gap is not a proof of quality.
+Two earlier counts were wrong. The first gave -0.6%: a filter on the word *ouverture* also kept lists
+of claims, and hid missing openings. The second, without those lists, gave -8.7%: openings published
+under a catch-all label were missing. A small total gap is no proof of quality; it was the checks by
+year and by department that revealed both errors.
 
-Agriculture is out of scope: counts are 59% below Banque de France for an unexplained reason,
-and INSEE publishes no active stock for it.
+Agriculture is out of scope for the rates: INSEE publishes no active stock for it. Its failures are
+found (1,609 against 1,812 published) and stay in the reconciliation.
 
 ## Known source defects
 
 | Defect | Extent | Treatment |
 |---|---|---|
 | Lists of claims whose label contains *jugement d'ouverture* | 171,508 notices | filter on the judgment family, not only on the label |
-| Openings published as *Autre jugement et ordonnance* | 3,779 companies in the last 12 months against 594 a year earlier, often in Alsace-Moselle | to be classified from the judgment text |
+| Openings published under a catch-all label (*Autre jugement...*) | Alsace-Moselle: 33 failures seen without them, 2,614 with them, over the last 12 months | the text is read in memory, only its type is stored |
+| "Prononce la liquidation", said of new failures and of conversions alike | 24,430 catch-all notices | stored as `liquidation_unspecified`, not counted as a new failure |
 | Judgment dates written in French text | 1,719,504 notices, 2008 to 2016, of which 274,332 with a non-breaking space | parsed, all readable |
 | Day and month swapped in the publication date | 83,561 openings before 2017 | detected when the judgment is later than the publication; rates use the judgment date |
 | Wrongly encoded accents (`procÃ©dure`) | 13,029 notices, 2016 to 2018 | repaired before any filter |
@@ -45,8 +48,10 @@ and INSEE publishes no active stock for it.
 
 **Failure.** Same definition as Banque de France: a legal unit placed in *redressement* or
 *liquidation judiciaire*, dated by the judgment. *Sauvegarde* is excluded. A liquidation that follows
-a redressement belongs to the same failure, unless a plan was adopted in between. The rule is fixed
-before looking at the gap with the published figures.
+a redressement belongs to the same failure, unless a plan was adopted in between. The rule comes
+from their method note, not from the gap. The classifier was tuned on three months and checked on
+three others: 97.7% of liquidations and 99.3% of redressements recognised, with a precision of 98.3%
+and 99.6%.
 
 **Rate.** Failures judged over 12 months, divided by the economically active legal units of the same
 sector and department (INSEE SIDE).
@@ -86,5 +91,6 @@ show what was known on a given day.
 
 ## Personal data
 
-Names, addresses and free-text judgments are never loaded. Notices about natural persons without
+Names and addresses are never requested. The text of a judgment is read in memory to find its type
+and is never stored. Notices about natural persons without
 a SIREN are counted, not identified. Published results are aggregates.
