@@ -16,6 +16,7 @@ flags:
 seeds:
   business_failures:
     +schema: reference
+    +full_refresh: true  # a changed column would otherwise break the next run
     naf_division_sector:
       +column_types: {naf_version: varchar(10), naf_division: varchar(2), sector_code: varchar(5)}
     bdf_published_failures:
