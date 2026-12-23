@@ -1,0 +1,23 @@
+# Raw data never enters the repository
+data/
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.zip
+*.jsonl
+# Secrets
+.env
+.env.*
+*.p8
+*.pem
+# Tools and caches
+.tools/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+.DS_Store
