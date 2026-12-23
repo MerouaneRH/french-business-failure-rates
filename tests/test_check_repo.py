@@ -8,6 +8,9 @@ import pytest
 SCRIPT = Path(__file__).parents[1] / "scripts" / "check_repo.py"
 
 
+AUTHORS = "Owner <owner@example.org>\nOwner Profile <owner@example.org>\n"
+
+
 class Repo:
     def __init__(self, path):
         self.path = path
@@ -18,13 +21,13 @@ class Repo:
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.path, env=self.env, check=True, capture_output=True)
 
-    def commit(self, message, files=(), author="Owner"):
+    def commit(self, message, files=(), author="Owner", email="owner@example.org"):
         for name, content in dict(files).items():
             target = self.path / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content)
             self.git("add", "-f", name)
-        identity = ["-c", f"user.name={author}", "-c", "user.email=owner@example.org"]
+        identity = ["-c", f"user.name={author}", "-c", f"user.email={email}"]
         self.git(*identity, "commit", "-q", "--allow-empty", "-m", message)
 
     def check(self, *args):
@@ -52,6 +55,9 @@ def test_clean_repository_passes(repo):
         "a.csv.gz",
         "k.p12",
         ".env.dev",
+        "prod.env",
+        "a.jsonl.tmp",
+        "d.tgz",
     ],
 )
 def test_forbidden_file_is_refused(repo, name):
@@ -97,11 +103,31 @@ def test_second_author_is_refused(repo):
 
 
 def test_listed_authors_are_accepted_and_others_refused(repo):
-    repo.commit("feat: list authors", {"scripts/authors.txt": "Owner\nOwner Profile\n"})
+    repo.commit("feat: list authors", {"scripts/authors.txt": AUTHORS})
     repo.commit("feat: change", author="Owner Profile")
     assert repo.check().returncode == 0
     repo.commit("feat: change", author="Someone Else")
-    assert "unexpected author: Someone Else" in repo.check().stderr
+    assert "Someone Else <owner@example.org>" in repo.check().stderr
+
+
+def test_right_name_with_a_private_address_is_refused(repo):
+    repo.commit("feat: list authors", {"scripts/authors.txt": AUTHORS})
+    repo.commit("feat: change", email="private@example.com")
+    assert "private@example.com" in repo.check().stderr
+
+
+def test_renamed_file_is_still_refused(repo):
+    repo.commit("feat: add file", {"raw.parquet": "x"})
+    repo.git("mv", "raw.parquet", "notes.txt")
+    repo.commit("fix: rename file")
+    assert "raw.parquet" in repo.check().stderr
+
+
+def test_annotated_tag_message_is_checked(repo):
+    identity = ["-c", "user.name=Owner", "-c", "user.email=owner@example.org"]
+    repo.git(*identity, "tag", "-a", "v1", "-m", "Release\n\nCo-Authored-By: A <a@b.c>")
+    assert repo.check("main").returncode == 0
+    assert "tag" in repo.check("v1").stderr
 
 
 @pytest.mark.parametrize(
