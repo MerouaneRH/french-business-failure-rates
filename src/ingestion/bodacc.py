@@ -133,6 +133,9 @@ def fetch_month(client: httpx.Client, start: date, end: date) -> list[dict]:
     return list(unique.values())
 
 
+def landing_file(start: date, landing: Path) -> Path:
+    return landing / "bodacc" / f"publication_month={start:%Y-%m}" / "notices.parquet"
+
+
 def ingest_month(client: httpx.Client, start: date, end: date, landing: Path) -> LandingResult:
-    target = landing / "bodacc" / f"publication_month={start:%Y-%m}" / "notices.parquet"
-    return write_landing(fetch_month(client, start, end), SCHEMA, target)
+    return write_landing(fetch_month(client, start, end), SCHEMA, landing_file(start, landing))
