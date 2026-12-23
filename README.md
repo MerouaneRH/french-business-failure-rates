@@ -22,5 +22,9 @@ No raw data and no personal data are stored in this repository.
 ```bash
 uv sync
 uv run pytest
-cd dbt && uv run dbt build --profiles-dir .
+(cd dbt && uv run dbt build --profiles-dir .)
+python3 scripts/check_repo.py
 ```
+
+After cloning, enable the local hooks with `git config core.hooksPath .githooks` and
+`scripts/install_gitleaks.sh`.
