@@ -13,6 +13,10 @@ from pathlib import Path
 import duckdb
 import httpx
 
+from ingestion.download import download_verified
+from ingestion.http import get
+from ingestion.landing import sql_text
+
 DATASET_API = (
     "https://www.data.gouv.fr/api/1/datasets/"
     "base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/"
@@ -59,7 +63,7 @@ class Resource:
 
 def find_resources(client: httpx.Client) -> dict[str, Resource]:
     """Return the current file of each kind, with its published size and checksum."""
-    published: Iterable[dict] = client.get(DATASET_API).raise_for_status().json()["resources"]
+    published: Iterable[dict] = get(client, DATASET_API).json()["resources"]
     found = {}
     for kind, name in URL_NAMES.items():
         for item in published:
@@ -73,9 +77,13 @@ def find_resources(client: httpx.Client) -> dict[str, Resource]:
     return found
 
 
+def landing_file(kind: str, stock_date: date, landing: Path) -> Path:
+    return landing / "sirene" / kind / f"stock_date={stock_date.isoformat()}" / "part.parquet"
+
+
 def land_stock(source: Path, kind: str, stock_date: date, landing: Path) -> tuple[Path, int]:
     """Copy the useful columns of one SIRENE file to its dated landing folder."""
-    target = landing / "sirene" / kind / f"stock_date={stock_date.isoformat()}" / "part.parquet"
+    target = landing_file(kind, stock_date, landing)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".parquet.tmp")
     with duckdb.connect() as connection:
@@ -89,7 +97,7 @@ def land_stock(source: Path, kind: str, stock_date: date, landing: Path) -> tupl
         try:
             connection.execute(
                 f"copy (select {', '.join(selected)} from read_parquet($source)) "  # noqa: S608
-                f"to '{temporary}' (format parquet, compression zstd)",
+                f"to {sql_text(temporary)} (format parquet, compression zstd)",
                 {"source": str(source)},
             )
             rows = connection.execute(
@@ -99,3 +107,20 @@ def land_stock(source: Path, kind: str, stock_date: date, landing: Path) -> tupl
         finally:
             temporary.unlink(missing_ok=True)
     return target, rows
+
+
+def ingest_stock(
+    client: httpx.Client, resource: Resource, archive: Path, landing: Path
+) -> int | None:
+    """Download, land and delete one published file. Return None when its date is already landed.
+
+    The published file names people, so it never outlives the load, even a failed one.
+    """
+    if landing_file(resource.kind, resource.stock_date, landing).exists():
+        return None
+    file = archive / "sirene" / resource.stock_date.isoformat() / f"{resource.kind}.parquet"
+    download_verified(client, resource.url, file, resource.size, resource.sha1)
+    try:
+        return land_stock(file, resource.kind, resource.stock_date, landing)[1]
+    finally:
+        file.unlink()

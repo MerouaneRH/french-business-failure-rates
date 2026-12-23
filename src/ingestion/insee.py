@@ -6,6 +6,9 @@ from pathlib import Path
 import duckdb
 import httpx
 
+from ingestion.http import get
+from ingestion.landing import sql_text
+
 STOCK_URL = (
     "https://www.insee.fr/fr/statistiques/fichier/9027472/"
     "TAB_SIDE_STOCKS_DEP_REG_NAT_APE_2024_CSV.zip"
@@ -21,7 +24,7 @@ class InconsistentStockError(RuntimeError):
 def fetch_stock(client: httpx.Client, target: Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".part")
-    temporary.write_bytes(client.get(STOCK_URL).raise_for_status().content)
+    temporary.write_bytes(get(client, STOCK_URL).content)
     if not zipfile.is_zipfile(temporary):
         temporary.unlink()
         raise zipfile.BadZipFile(f"{STOCK_URL} did not return a complete zip file")
@@ -74,7 +77,7 @@ def land_active_stock(archive: Path, landing: Path) -> tuple[Path, int]:
                 raise InconsistentStockError(f"largest yearly gap with the total line: {worst}")
             connection.execute(
                 f"copy (select * from stock where activity_code != '{TOTAL_CODE}' "  # noqa: S608
-                f"order by all) to '{temporary}' (format parquet, compression zstd)"
+                f"order by all) to {sql_text(temporary)} (format parquet, compression zstd)"
             )
             rows = connection.execute(
                 "select count(*) from stock where activity_code != $code", {"code": TOTAL_CODE}

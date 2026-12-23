@@ -5,13 +5,13 @@ memory to find the type of a catch-all notice, and only that type is written to 
 """
 
 import json
-import time
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 import httpx
 
+from ingestion.http import get
 from ingestion.judgment import CATCH_ALL_NATURES, classify_judgment
 from ingestion.landing import LandingResult, write_landing
 from ingestion.siren import normalize_siren
@@ -42,7 +42,6 @@ SCHEMA = {
     "judgment_text_type": "varchar",
     "previous_notice_id": "varchar",
 }
-ATTEMPTS = 4
 
 
 class IncompleteExportError(RuntimeError):
@@ -63,6 +62,16 @@ def _as_object(value: object) -> dict:
     if isinstance(value, str) and value:
         value = json.loads(value)
     return value if isinstance(value, dict) else {}
+
+
+def repair_encoding(value: str | None) -> str | None:
+    """Undo UTF-8 text once read as Windows-1252: 'procÃ©dure', found from 2016 to 2018."""
+    if not value or "Ã" not in value:
+        return value
+    try:
+        return value.encode("cp1252").decode("utf-8")
+    except UnicodeError:
+        return value
 
 
 def resolve_siren(registre: object) -> tuple[str | None, str | None]:
@@ -91,7 +100,8 @@ def parse_notice(raw: dict) -> dict:
     judgment = _as_object(raw.get("jugement"))
     siren, issue = resolve_siren(raw.get("registre"))
     nature = judgment.get("nature")
-    text = judgment.get("complementJugement")
+    text = repair_encoding(judgment.get("complementJugement"))
+    is_catch_all = repair_encoding(nature) in CATCH_ALL_NATURES
     return {
         "id": raw["id"],
         "notice_type": raw.get("typeavis"),
@@ -102,25 +112,9 @@ def parse_notice(raw: dict) -> dict:
         "judgment_family": judgment.get("famille"),
         "judgment_nature": nature,
         "judgment_date": judgment.get("date"),
-        "judgment_text_type": classify_judgment(text) if nature in CATCH_ALL_NATURES else None,
+        "judgment_text_type": classify_judgment(text) if is_catch_all else None,
         "previous_notice_id": previous_notice_id(raw.get("parutionavisprecedent")),
     }
-
-
-def _get(client: httpx.Client, path: str, params: dict) -> httpx.Response:
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            response = client.get(f"{DATASET_URL}/{path}", params=params)
-            if response.status_code != 429 and response.status_code < 500:
-                return response.raise_for_status()
-            error: Exception = httpx.HTTPStatusError(
-                f"HTTP {response.status_code}", request=response.request, response=response
-            )
-        except httpx.TransportError as transport_error:
-            error = transport_error
-        if attempt < ATTEMPTS:
-            time.sleep(2**attempt)
-    raise error
 
 
 def fetch_month(client: httpx.Client, start: date, end: date) -> list[dict]:
@@ -129,8 +123,14 @@ def fetch_month(client: httpx.Client, start: date, end: date) -> list[dict]:
         "familleavis='collective' "
         f"and dateparution>=date'{start.isoformat()}' and dateparution<date'{end.isoformat()}'"
     )
-    expected = _get(client, "records", {"where": where, "limit": 0}).json()["total_count"]
-    export = _get(client, "exports/jsonl", {"where": where, "select": ",".join(FIELDS)})
+    expected = get(client, f"{DATASET_URL}/records", {"where": where, "limit": 0}).json()[
+        "total_count"
+    ]
+    export = get(
+        client,
+        f"{DATASET_URL}/exports/jsonl",
+        {"where": where, "select": ",".join(FIELDS)},
+    )
     notices = [parse_notice(json.loads(line)) for line in export.text.splitlines() if line]
     unique = {notice["id"]: notice for notice in notices}
     if len(unique) != expected:

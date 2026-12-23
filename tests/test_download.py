@@ -40,11 +40,6 @@ def server(cuts=0, resumable=True, body=BODY):
     return client
 
 
-@pytest.fixture(autouse=True)
-def no_waiting(monkeypatch):
-    monkeypatch.setattr(download.time, "sleep", lambda seconds: None)
-
-
 def test_resumes_after_each_cut(tmp_path):
     client, target = server(cuts=3), tmp_path / "stock.parquet"
     assert download_verified(client, URL, target, len(BODY), SHA1)

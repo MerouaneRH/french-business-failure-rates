@@ -5,8 +5,14 @@ import duckdb
 import httpx
 import pytest
 
-from ingestion import bodacc
-from ingestion.bodacc import IncompleteExportError, fetch_month, ingest_month, months, parse_notice
+from ingestion.bodacc import (
+    SCHEMA,
+    IncompleteExportError,
+    fetch_month,
+    ingest_month,
+    months,
+    parse_notice,
+)
 
 START, END = date(2026, 10, 1), date(2026, 11, 1)
 
@@ -49,11 +55,6 @@ def client_for(notices, total=None, failures=0, failure_status=503):
     return client
 
 
-@pytest.fixture(autouse=True)
-def no_waiting(monkeypatch):
-    monkeypatch.setattr(bodacc.time, "sleep", lambda seconds: None)
-
-
 def test_months_cross_the_year():
     assert list(months(date(2026, 11, 20), date(2027, 1, 3))) == [
         (date(2026, 11, 1), date(2026, 12, 1)),
@@ -93,6 +94,16 @@ def test_catch_all_notice_keeps_the_type_but_not_the_text():
     notice = parse_notice(raw_notice(jugement=json.dumps(judgment)))
     assert notice["judgment_text_type"] == "opening_redressement"
     assert "Example" not in json.dumps(notice)
+
+
+def test_badly_encoded_catch_all_label_is_still_classified():
+    judgment = {
+        "nature": "Autre jugement prononÃ§ant",
+        "complementJugement": "Ouvre la procÃ©dure de redressement",
+    }
+    notice = parse_notice(raw_notice(jugement=json.dumps(judgment)))
+    assert notice["judgment_text_type"] == "opening_redressement"
+    assert notice["judgment_nature"] == "Autre jugement prononÃ§ant"
 
 
 def test_labelled_notice_is_not_classified_again():
@@ -181,6 +192,21 @@ def test_crash_while_writing_keeps_the_previous_file(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="disk full"):
         ingest_month(client_for([raw_notice(1), raw_notice(2)]), START, END, tmp_path)
     assert first.path.read_bytes() == content
+
+
+def test_damaged_file_is_written_again(tmp_path):
+    first = ingest_month(client_for([raw_notice()]), START, END, tmp_path)
+    content = first.path.read_bytes()
+    first.path.write_bytes(content[:-10])
+    assert ingest_month(client_for([raw_notice()]), START, END, tmp_path).changed
+    assert first.path.read_bytes() == content
+
+
+def test_columns_are_the_schema_even_in_a_folder_with_an_apostrophe(tmp_path):
+    result = ingest_month(client_for([raw_notice()]), START, END, tmp_path / "l'essai")
+    with duckdb.connect() as connection:
+        table = connection.read_parquet(str(result.path), hive_partitioning=False)
+        assert table.columns == list(SCHEMA)
 
 
 def test_empty_month_gives_an_empty_file(tmp_path):

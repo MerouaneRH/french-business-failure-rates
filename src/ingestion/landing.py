@@ -10,11 +10,27 @@ from pathlib import Path
 import duckdb
 
 
+def sql_text(value: object) -> str:
+    """Quote a value for the few DuckDB statements that accept no parameter."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 @dataclass(frozen=True)
 class LandingResult:
     path: Path
     rows: int
     changed: bool
+
+
+def _file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _is_current(target: Path, digest_file: Path, digest: str) -> bool:
+    """True when the content is the same and the Parquet file on disk is still the one written."""
+    if not (target.exists() and digest_file.exists()):
+        return False
+    return digest_file.read_text().split() == [digest, _file_digest(target)]
 
 
 def write_landing(rows: Iterable[dict], schema: dict[str, str], target: Path) -> LandingResult:
@@ -26,7 +42,7 @@ def write_landing(rows: Iterable[dict], schema: dict[str, str], target: Path) ->
     lines = [json.dumps(row, ensure_ascii=False, sort_keys=True) for row in ordered]
     digest = hashlib.sha256("\n".join([json.dumps(schema), *lines]).encode()).hexdigest()
     digest_file = target.with_suffix(".sha256")
-    if target.exists() and digest_file.exists() and digest_file.read_text() == digest:
+    if _is_current(target, digest_file, digest):
         return LandingResult(target, len(ordered), changed=False)
 
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -37,12 +53,13 @@ def write_landing(rows: Iterable[dict], schema: dict[str, str], target: Path) ->
     try:
         with duckdb.connect() as connection:
             connection.execute(
-                f"copy (select * from read_json('{source}', format = 'newline_delimited', "  # noqa: S608
-                f"columns = {{{columns}}}) order by id) to '{temporary}' (format parquet)"
+                f"copy (select {', '.join(schema)} from read_json({sql_text(source)}, "  # noqa: S608
+                f"format = 'newline_delimited', hive_partitioning = false, "
+                f"columns = {{{columns}}}) order by id) to {sql_text(temporary)} (format parquet)"
             )
         digest_file.unlink(missing_ok=True)
         os.replace(temporary, target)
-        digest_file.write_text(digest)
+        digest_file.write_text(f"{digest}\n{_file_digest(target)}\n")
     finally:
         source.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)

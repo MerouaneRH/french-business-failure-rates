@@ -25,7 +25,8 @@ select period, first_day, last_day, year_count, published from (values
 def build(connection: duckdb.DuckDBPyConnection, landing: Path) -> None:
     pattern = str(landing / "bodacc" / "*" / "notices.parquet")
     connection.execute(
-        "create table landing_notice as select * from read_parquet($p)", {"p": pattern}
+        "create table landing_notice as select * from read_parquet($p, hive_partitioning = false)",
+        {"p": pattern},
     )
     connection.execute(MODELS.read_text(encoding="utf-8"))
 

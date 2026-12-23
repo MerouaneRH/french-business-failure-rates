@@ -12,9 +12,8 @@ from pathlib import Path
 import httpx
 
 from ingestion.bodacc import ingest_month, landing_file, months
-from ingestion.download import download_verified
 from ingestion.insee import fetch_stock, land_active_stock
-from ingestion.sirene import find_resources, land_stock
+from ingestion.sirene import find_resources, ingest_stock
 
 
 def month(value: str) -> date:
@@ -44,10 +43,9 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"bodacc {start:%Y-%m}: {result.rows} notices, {state}", flush=True)
         elif args.command == "sirene":
             for kind, resource in find_resources(client).items():
-                file = archive / "sirene" / resource.stock_date.isoformat() / f"{kind}.parquet"
-                download_verified(client, resource.url, file, resource.size, resource.sha1)
-                _, rows = land_stock(file, kind, resource.stock_date, landing)
-                print(f"sirene {kind} {resource.stock_date}: {rows} rows", flush=True)
+                rows = ingest_stock(client, resource, archive, landing)
+                state = "already landed" if rows is None else f"{rows} rows"
+                print(f"sirene {kind} {resource.stock_date}: {state}", flush=True)
         else:
             _, rows = land_active_stock(fetch_stock(client, archive / "insee.zip"), landing)
             print(f"insee active legal units: {rows} rows")

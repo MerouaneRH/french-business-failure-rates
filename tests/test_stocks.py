@@ -6,7 +6,14 @@ import httpx
 import pytest
 
 from ingestion.insee import InconsistentStockError, land_active_stock
-from ingestion.sirene import COLUMNS, URL_NAMES, find_resources, land_stock
+from ingestion.sirene import (
+    COLUMNS,
+    URL_NAMES,
+    Resource,
+    find_resources,
+    ingest_stock,
+    land_stock,
+)
 
 DAY = date(2026, 12, 1)
 PERSONAL = ["nomUniteLegale", "prenom1UniteLegale", "denominationUniteLegale"]
@@ -67,6 +74,28 @@ def test_resources_carry_date_size_and_checksum():
     empty = httpx.MockTransport(lambda _: httpx.Response(200, json={"resources": []}))
     with pytest.raises(LookupError):
         find_resources(httpx.Client(transport=empty))
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_published_file_with_names_never_stays_on_disk(tmp_path, monkeypatch, broken):
+    calls = []
+
+    def fake_download(client, url, target, size, checksum):
+        calls.append(url)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sirene_file(target, without=["dateCreationUniteLegale"] if broken else [])
+
+    monkeypatch.setattr("ingestion.sirene.download_verified", fake_download)
+    resource = Resource("legal_units", "https://static.example/f", 1, "abc", DAY)
+    archive, landing = tmp_path / "archive", tmp_path / "landing"
+    if broken:
+        with pytest.raises(LookupError):
+            ingest_stock(None, resource, archive, landing)
+    else:
+        assert ingest_stock(None, resource, archive, landing) == 3
+        assert ingest_stock(None, resource, archive, landing) is None
+        assert len(calls) == 1
+    assert not list(archive.rglob("*.parquet"))
 
 
 def stock_archive(path, total):
