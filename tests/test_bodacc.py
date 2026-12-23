@@ -85,6 +85,20 @@ def test_unusable_company_numbers_get_a_reason(registre, issue):
     assert (notice["siren"], notice["siren_issue"]) == (None, issue)
 
 
+def test_catch_all_notice_keeps_the_type_but_not_the_text():
+    judgment = {
+        "nature": "Autre jugement et ordonnance",
+        "complementJugement": "Ouvre la procédure de redressement - mandataire : Jane Example",
+    }
+    notice = parse_notice(raw_notice(jugement=json.dumps(judgment)))
+    assert notice["judgment_text_type"] == "opening_redressement"
+    assert "Example" not in json.dumps(notice)
+
+
+def test_labelled_notice_is_not_classified_again():
+    assert parse_notice(raw_notice())["judgment_text_type"] is None
+
+
 def test_one_valid_number_is_enough():
     assert parse_notice(raw_notice(registre=["732829320", "unknown"]))["siren"] == "732829320"
 

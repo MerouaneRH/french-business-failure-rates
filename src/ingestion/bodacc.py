@@ -1,7 +1,7 @@
 """Download BODACC insolvency notices, one publication month at a time.
 
-Only the fields listed in FIELDS are requested: names, addresses and the free text of the judgment
-never reach this machine's landing files.
+Names and addresses are not requested. The free text of a judgment may name people: it is read in
+memory to find the type of a catch-all notice, and only that type is written to the landing files.
 """
 
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from ingestion.judgment import CATCH_ALL_NATURES, classify_judgment
 from ingestion.landing import LandingResult, write_landing
 from ingestion.siren import normalize_siren
 
@@ -38,6 +39,7 @@ SCHEMA = {
     "judgment_family": "varchar",
     "judgment_nature": "varchar",
     "judgment_date": "varchar",
+    "judgment_text_type": "varchar",
     "previous_notice_id": "varchar",
 }
 ATTEMPTS = 4
@@ -88,6 +90,8 @@ def previous_notice_id(value: object) -> str | None:
 def parse_notice(raw: dict) -> dict:
     judgment = _as_object(raw.get("jugement"))
     siren, issue = resolve_siren(raw.get("registre"))
+    nature = judgment.get("nature")
+    text = judgment.get("complementJugement")
     return {
         "id": raw["id"],
         "notice_type": raw.get("typeavis"),
@@ -96,8 +100,9 @@ def parse_notice(raw: dict) -> dict:
         "siren": siren,
         "siren_issue": issue,
         "judgment_family": judgment.get("famille"),
-        "judgment_nature": judgment.get("nature"),
+        "judgment_nature": nature,
         "judgment_date": judgment.get("date"),
+        "judgment_text_type": classify_judgment(text) if nature in CATCH_ALL_NATURES else None,
         "previous_notice_id": previous_notice_id(raw.get("parutionavisprecedent")),
     }
 
