@@ -7,22 +7,39 @@ departments and creation cohorts show the highest failure rates, and how reliabl
 
 The project does not estimate a bank's losses or the default probability of a portfolio.
 
-## What exploration showed (2026-12-23)
+## What the data showed
+
+Measured on 2026-12-24 on the complete BODACC history: 3,399,015 insolvency notices from 2008 to 2026,
+the exact total announced by the API, without duplicates.
 
 | Measure | Result | Consequence |
 |---|---|---|
-| Failures, Nov 2025 to Oct 2026, all sectors | 70,720 against 71,153 published (-0.6%), including 3,939 notices without a SIREN | the small total gap hides sector gaps that offset each other |
-| Same, with a SIREN, sectors in scope | 65,735 against 69,140 published (-4.9%) | coverage is published by sector |
+| Failures judged Nov 2025 to Oct 2026 | 64,954 against 71,153 published by Banque de France (-8.7%) | the gap is published and explained, not tuned away |
+| Same period one year earlier | 66,423 against 68,083 (-2.4%) | the gap is not stable, see the catch-all label below |
+| With a SIREN, sectors in scope | 60,296 against 69,140 (-12.8%) | coverage is published by sector |
 | Units shown active in SIRENE | 16.9 million | includes dormant units, not a safe denominator |
 | Economically active units, INSEE 2024 | 6.0 million | denominator of the rates |
-| Notices without a SIREN | about 7%, of which 92% natural persons | rejected with a reason, coverage published by sector |
-| Corrections linked to their notice | 1,249 of 1,257 | applied to the original notice |
-| Cancellations linked to their notice | 109 of 109 | remove the original notice |
+| Openings without a usable SIREN | 12.4% in 2008, 5.7% in 2026 | rejected with a reason; a raw trend would mix failures and better identification |
+| Corrections and cancellations linked to their notice | 11,526 of 11,972 and 2,212 of 2,300 | applied to the original notice, the others are rejected |
 | Department against postcode | 1,185 of 1,197 equal | BODACC gives the department at the notice date |
-| Failed companies active on the judgment date | 62,233 of 66,774 (52,525 today) | join on the judgment date, not on today's state |
+| Failed companies active on the judgment date | 57,034 of 61,238 (50,436 today) | join on the judgment date, not on today's state |
 
-Agriculture is out of scope: counts are 56% below Banque de France for an unexplained reason,
+A first count gave a gap of only -0.6%. It was wrong: a filter on the word *ouverture* also kept
+"lists of claims arising after the opening judgment". Two errors offset each other, so a small total
+gap is not a proof of quality.
+
+Agriculture is out of scope: counts are 59% below Banque de France for an unexplained reason,
 and INSEE publishes no active stock for it.
+
+## Known source defects
+
+| Defect | Extent | Treatment |
+|---|---|---|
+| Lists of claims whose label contains *jugement d'ouverture* | 171,508 notices | filter on the judgment family, not only on the label |
+| Openings published as *Autre jugement et ordonnance* | 3,779 companies in the last 12 months against 594 a year earlier, often in Alsace-Moselle | to be classified from the judgment text |
+| Judgment dates written in French text | 1,719,504 notices, 2008 to 2016, of which 274,332 with a non-breaking space | parsed, all readable |
+| Day and month swapped in the publication date | 83,561 openings before 2017 | detected when the judgment is later than the publication; rates use the judgment date |
+| Wrongly encoded accents (`procÃ©dure`) | 13,029 notices, 2016 to 2018 | repaired before any filter |
 
 ## Definitions
 
