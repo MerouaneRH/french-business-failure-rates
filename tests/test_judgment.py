@@ -25,6 +25,7 @@ DATE = "date de cessation des paiements : 3 mars 2026"
         ("Arrête un plan de redressement", "plan"),
         ("Extension de la liquidation judiciaire à une autre société", "extension"),
         ("Ordonnance juge commissaire: acceptation - liquidation judiciaire ouverte", "other"),
+        ("Autre décision - ouvre la liquidation judiciaire d'une filiale", "other"),
         ("", "no_text"),
         (None, "no_text"),
     ],

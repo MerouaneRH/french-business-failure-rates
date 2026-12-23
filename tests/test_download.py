@@ -72,6 +72,26 @@ def test_verified_file_is_not_downloaded_again(tmp_path):
     assert len(client.ranges) == 1
 
 
+@pytest.mark.parametrize(("status", "calls"), [(503, 2), (429, 2), (404, 1)])
+def test_only_temporary_refusals_are_retried(tmp_path, status, calls):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(status)
+        return httpx.Response(200, stream=Stream(BODY, cut=False))
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    target = tmp_path / "stock.parquet"
+    if calls == 1:
+        with pytest.raises(httpx.HTTPStatusError):
+            download_verified(client, URL, target, len(BODY), SHA1)
+    else:
+        assert download_verified(client, URL, target, len(BODY), SHA1)
+    assert len(seen) == calls
+
+
 def test_gives_up_after_too_many_cuts(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "ATTEMPTS", 2)
     target = tmp_path / "stock.parquet"

@@ -94,7 +94,8 @@ def test_only_department_legal_units_are_kept(tmp_path):
     assert duckdb.sql(query).fetchall() == [(100, 1)]
 
 
-def test_stock_that_does_not_add_up_is_refused(tmp_path):
+@pytest.mark.parametrize("total", [150, 101])
+def test_stock_that_does_not_add_up_is_refused(tmp_path, total):
     with pytest.raises(InconsistentStockError):
-        land_active_stock(stock_archive(tmp_path / "s.zip", 150), tmp_path)
+        land_active_stock(stock_archive(tmp_path / "s.zip", total), tmp_path)
     assert not list(tmp_path.rglob("*.tmp"))

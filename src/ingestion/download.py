@@ -39,8 +39,8 @@ def download_verified(
             break
         try:
             _append(client, url, part, offset)
-        except httpx.TransportError:
-            if attempt == ATTEMPTS:
+        except (httpx.TransportError, httpx.HTTPStatusError) as error:
+            if attempt == ATTEMPTS or not _is_temporary(error):
                 raise
             time.sleep(min(2**attempt, 30))
 
@@ -49,6 +49,12 @@ def download_verified(
         part.unlink()
         raise ChecksumError(f"{target.name}: {algorithm} {actual}, {checksum} expected")
     part.replace(target)
+    return True
+
+
+def _is_temporary(error: httpx.HTTPError) -> bool:
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code == 429 or error.response.status_code >= 500
     return True
 
 

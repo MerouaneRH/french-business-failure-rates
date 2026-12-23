@@ -31,13 +31,13 @@ def raw_notice(number=1, **changes):
     return notice | changes
 
 
-def client_for(notices, total=None, failures=0):
+def client_for(notices, total=None, failures=0, failure_status=503):
     calls = []
 
     def handler(request):
         calls.append(request)
         if len(calls) <= failures:
-            return httpx.Response(503)
+            return httpx.Response(failure_status)
         if request.url.path.endswith("/records"):
             return httpx.Response(
                 200, json={"total_count": len(notices) if total is None else total}
@@ -121,8 +121,20 @@ def test_truncated_export_is_refused():
         fetch_month(client_for([raw_notice()], total=2), START, END)
 
 
-def test_temporary_server_errors_are_retried():
-    assert len(fetch_month(client_for([raw_notice()], failures=2), START, END)) == 1
+@pytest.mark.parametrize("status", [429, 503])
+def test_temporary_server_errors_are_retried(status):
+    client = client_for([raw_notice()], failures=2, failure_status=status)
+    assert len(fetch_month(client, START, END)) == 1
+
+
+def test_only_insolvency_notices_of_the_month_are_requested():
+    client = client_for([raw_notice()])
+    fetch_month(client, START, END)
+    for call in client.calls:
+        where = call.url.params["where"]
+        assert "familleavis='collective'" in where
+        assert "dateparution>=date'2026-10-01'" in where
+        assert "dateparution<date'2026-11-01'" in where
 
 
 def test_lasting_server_error_is_raised():
@@ -155,6 +167,20 @@ def test_failed_run_keeps_the_previous_file(tmp_path):
         ingest_month(client_for([raw_notice(1)], total=5), START, END, tmp_path)
     assert first.path.read_bytes() == content
     assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_crash_while_writing_keeps_the_previous_file(tmp_path, monkeypatch):
+    first = ingest_month(client_for([raw_notice(1)]), START, END, tmp_path)
+    content = first.path.read_bytes()
+
+    def crash(source, target):
+        assert first.path.read_bytes() == content
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ingestion.landing.os.replace", crash)
+    with pytest.raises(OSError, match="disk full"):
+        ingest_month(client_for([raw_notice(1), raw_notice(2)]), START, END, tmp_path)
+    assert first.path.read_bytes() == content
 
 
 def test_empty_month_gives_an_empty_file(tmp_path):
