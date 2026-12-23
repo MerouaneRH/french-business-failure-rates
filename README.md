@@ -1,0 +1,26 @@
+# French business failure rates
+
+In which sectors, departments and creation cohorts do French companies fail most often?
+This project turns public insolvency notices into failure **rates**, checked against the totals
+published by Banque de France.
+
+Status: repository and CI in place, ingestion in progress. See [docs/plan.md](docs/plan.md).
+
+## Sources
+
+| Source | Content | Licence |
+|---|---|---|
+| [BODACC](https://www.data.gouv.fr/datasets/bodacc) | insolvency notices since 2008 | `fr-lo` |
+| [SIRENE](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret) | company register and history | `lov2` |
+| [INSEE SIDE](https://www.insee.fr/fr/statistiques/9027472) | economically active legal units, 2014-2024 | Licence Ouverte 2.0 |
+| [Banque de France](https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10) | published failures, used as a control total | cited figures |
+
+No raw data and no personal data are stored in this repository.
+
+## Run the checks
+
+```bash
+uv sync
+uv run pytest
+cd dbt && uv run dbt build --profiles-dir .
+```
