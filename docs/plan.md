@@ -29,7 +29,7 @@ the exact total announced by the API, without duplicates.
 |---|---|---|---|---|---|
 | Nov 2025 to Oct 2026 | 71,153 | 66,859 | -6.0% | 71,620 | +0.7% |
 | Nov 2024 to Oct 2025 | 68,083 | 64,400 | -5.4% | 68,943 | +1.3% |
-| Yearly mean 2010 to 2019 | 59,342 | 54,180 | -8.7% | 59,476 | +0.2% |
+| Yearly mean 2010 to 2019 | 59,342 | 54,188 | -8.7% | 59,489 | +0.2% |
 
 The published rates use identified companies only, because a sector needs a SIREN. They are therefore
 too low by about 6%, and more in construction, where craftsmen are often published without a SIREN.
@@ -41,7 +41,7 @@ under a catch-all label were missing. A small total gap is no proof of quality; 
 year and by department that revealed both errors.
 
 Agriculture is out of scope for the rates: INSEE publishes no active stock for it. Its failures are
-found (1,609 against 1,812 published) and stay in the reconciliation.
+found (1,582 against 1,812 published) and stay in the reconciliation.
 
 ## Known source defects
 
