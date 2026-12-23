@@ -1,4 +1,4 @@
-"""SIREN clean-up: BODACC publishes the same number as '940139660' and '940 139 660'."""
+"""SIREN clean-up: BODACC publishes the same number as '732829320' and '732 829 320'."""
 
 import re
 
