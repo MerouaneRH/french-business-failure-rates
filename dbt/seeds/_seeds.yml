@@ -1,0 +1,29 @@
+version: 2
+
+seeds:
+  - name: naf_division_sector
+    description: >
+      NAF Rev. 2 divisions grouped into the sectors published by Banque de France.
+      Division 00 is a placeholder found in SIRENE. Agriculture (AZ) is out of scope:
+      INSEE publishes no stock of active units for it.
+    columns:
+      - name: naf_division
+        data_tests: [not_null, unique]
+      - name: sector_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [AZ, BE, FZ, G, H, I, JZ, KZ, LZ, MN, PS, OTHER]
+      - name: in_scope
+        data_tests: [not_null]
+
+  - name: bdf_published_failures
+    description: >
+      Twelve-month failures published by Banque de France, used as an external control total.
+      Source: https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10
+    columns:
+      - name: sector_code
+        data_tests: [not_null]
+      - name: failures_12m
+        data_tests: [not_null]
