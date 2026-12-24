@@ -8,6 +8,12 @@ models:
       - name: notice_version_key
         data_tests: [not_null, unique]
 
+  - name: int_bodacc__linked_notices
+    description: Every notice with the first notice of its chain of corrections and cancellations.
+    data_tests:
+      - same_row_count:
+          arguments: {other: ref('int_bodacc__notices')}
+
   - name: int_bodacc__effective_notices
     description: What each notice says today, once corrections and cancellations are applied.
     columns:

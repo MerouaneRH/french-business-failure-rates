@@ -4,6 +4,8 @@ snapshots:
   - name: snap_companies
     relation: ref('int_companies')
     description: >
+      One monthly file must be processed before the next one is loaded. If a file was skipped or
+      replaced, drop the snapshot and replay every date with --vars '{stock_date: 2026-12-01}'.
       What SIRENE said in each monthly file (SCD2 built by dbt). INSEE does not publish past values
       of the diffusion status, the headcount or the NAF 2025 code: only our dated files keep them.
     config:
@@ -18,3 +20,7 @@ snapshots:
         - activity_nomenclature
         - activity_code_naf25
       updated_at: stock_date  # a version starts on the date of the file, not on the day dbt runs
+    data_tests:
+      # A file loaded again with other values would write several versions with the same start.
+      - unique_combination:
+          arguments: {columns: [siren, dbt_valid_from]}

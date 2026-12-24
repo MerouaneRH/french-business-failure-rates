@@ -32,11 +32,11 @@ models:
           - relationships:
               arguments: {to: ref('dim_sector'), field: sector_code}
       - name: sector_source
-        description: Whether the sector is the one of the judgment date or the latest one.
+        description: Sector of the judgment date, or of the last NAF Rev. 2 code of the company.
         data_type: varchar
         data_tests:
           - accepted_values:
-              arguments: {values: [judgment_date, latest, unknown]}
+              arguments: {values: [judgment_date, last_known, unknown]}
       - name: department_code
         data_type: varchar
         constraints: [{type: not_null}]
@@ -68,7 +68,7 @@ models:
         description: True when a continuation plan was cancelled.
         data_type: boolean
       - name: age_in_months
-        description: Empty when the creation date is unknown or later than the judgment.
+        description: Full months. Empty when the creation date is unknown or later than the judgment.
         data_type: integer
     data_tests:
       - unique_combination:

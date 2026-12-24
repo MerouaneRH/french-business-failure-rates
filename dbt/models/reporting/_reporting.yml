@@ -6,7 +6,7 @@ models:
       Failures over 12 months for 100 economically active companies, by month, sector and
       department. Compare sectors or departments at one date. Do not compare years: the INSEE stock
       grew by half between 2014 and 2024, so the rate falls while failures rise. A sector counts
-      identified companies only and is too low, from 1% to 13% depending on the sector. All sectors
+      identified companies only and is too low, by up to 13% depending on the sector. All sectors
       together also count the notices without a SIREN.
     columns:
       - name: month_end
@@ -74,8 +74,8 @@ models:
   - name: mart_bdf_reconciliation
     description: >
       Our count against the 12-month totals of Banque de France, for France by sector and for each
-      department over all sectors. Sectors miss the notices without a SIREN, unevenly: about 1% in
-      hotels and restaurants, 13% in construction and finance.
+      department over all sectors. Sectors miss the notices without a SIREN, unevenly: less than 1%
+      in hotels and restaurants, 13% in construction and finance.
     columns:
       - name: period_end
         data_type: date

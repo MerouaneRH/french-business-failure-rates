@@ -18,6 +18,7 @@ from ingestion.load import SOURCES
 from ingestion.siren import is_valid_siren
 
 STOCK_DATE = date(2026, 12, 1)
+NAF_2025_START = date(2027, 1, 5)
 COMPANY_COUNT = 320
 DEPARTMENTS = ["75", "25", "974", "2A"]
 ACTIVITIES = ["4120A", "4711B", "4941A", "5610A", "6201Z", "6419Z", "6820A", "7022Z", "8559A"]
@@ -94,7 +95,8 @@ def write_notices(rows: list[dict], landing: Path) -> None:
         write_landing(content, SCHEMA, landing_file(date.fromisoformat(f"{month}-01"), landing))
 
 
-def _write_table(rows: list[tuple], columns: dict[str, str], path: Path) -> None:
+def _write_table(rows: list[tuple], table: str, path: Path) -> None:
+    columns = next(source.columns for source in SOURCES if source.table == f"RAW.{table}")
     path.parent.mkdir(parents=True, exist_ok=True)
     types = {"timestamp_ntz": "timestamp"}
     declared = ", ".join(f"{name} {types.get(kind, kind)}" for name, kind in columns.items())
@@ -105,9 +107,11 @@ def _write_table(rows: list[tuple], columns: dict[str, str], path: Path) -> None
         connection.execute(f"copy content to {sql_text(path)} (format parquet)")
 
 
-def write_reference(landing: Path) -> None:
-    """Company register, its history and the active stock. One company in 40 is left out."""
-    tables = {source.table.removeprefix("RAW."): source.columns for source in SOURCES}
+def write_register(landing: Path, stock_date: date = STOCK_DATE) -> None:
+    """Company register and its history. One company in 40 is left out.
+
+    A file of 2027 uses NAF 2025: every current period is closed and a new one starts.
+    """
     units, history = [], []
     for company in range(COMPANY_COUNT + 80):
         if company % 40 == 8:
@@ -117,9 +121,23 @@ def write_reference(landing: Path) -> None:
         category = "1000" if company % 3 == 0 else "5710"
         created = date(2008, 1, 5) + timedelta(days=11 * company)
         changed = created + timedelta(days=900)
-        units.append((siren, "O", created, "A", int(category), "NN", code, "NAFRev2", None, None))
-        first = (siren, None, changed - timedelta(days=1), "A", category, former, "NAFRev2")
-        history += [first, (siren, changed, None, "A", category, code, "NAFRev2")]
+        nomenclature, last_day = "NAFRev2", None
+        if stock_date >= NAF_2025_START:
+            nomenclature, last_day = "NAF2025", NAF_2025_START - timedelta(days=1)
+            history.append((siren, NAF_2025_START, None, "A", category, code, nomenclature))
+        unit = (siren, "O", created, "A", int(category), "NN", code, nomenclature, None, None)
+        units.append(unit)
+        first_end = changed - timedelta(days=1)
+        history.append((siren, None, first_end, "A", category, former, "NAFRev2"))
+        history.append((siren, changed, last_day, "A", category, code, "NAFRev2"))
+    dated = f"stock_date={stock_date.isoformat()}/part.parquet"
+    _write_table(units, "SIRENE_LEGAL_UNITS", landing / f"sirene/legal_units/{dated}")
+    path = landing / f"sirene/legal_unit_history/{dated}"
+    _write_table(history, "SIRENE_LEGAL_UNIT_HISTORY", path)
+
+
+def write_totals(landing: Path) -> None:
+    """Active stock and published failures."""
     stock = [
         (year, department, code, 100 + 10 * position, "F", "A")
         for year in range(2014, 2025)
@@ -135,14 +153,10 @@ def write_reference(landing: Path) -> None:
             *((d, "ALL") for d in DEPARTMENTS),
         ]
     ]
-    dated = f"stock_date={STOCK_DATE.isoformat()}/part.parquet"
-    for rows, table, path in (
-        (units, "SIRENE_LEGAL_UNITS", f"sirene/legal_units/{dated}"),
-        (history, "SIRENE_LEGAL_UNIT_HISTORY", f"sirene/legal_unit_history/{dated}"),
-        (stock, "INSEE_ACTIVE_LEGAL_UNITS", "insee/active_legal_units/part.parquet"),
-        (published, "BDF_PUBLISHED_FAILURES", "bdf/published_failures/part.parquet"),
-    ):
-        _write_table(rows, tables[table], landing / path)
+    path = landing / "insee/active_legal_units/part.parquet"
+    _write_table(stock, "INSEE_ACTIVE_LEGAL_UNITS", path)
+    path = landing / "bdf/published_failures/part.parquet"
+    _write_table(published, "BDF_PUBLISHED_FAILURES", path)
 
 
 def main() -> None:
@@ -150,7 +164,8 @@ def main() -> None:
     parser.add_argument("--landing", type=Path, required=True)
     landing = parser.parse_args().landing
     write_notices(sample_notices(), landing)
-    write_reference(landing)
+    write_register(landing)
+    write_totals(landing)
 
 
 if __name__ == "__main__":

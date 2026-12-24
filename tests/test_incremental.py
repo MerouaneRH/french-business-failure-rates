@@ -17,24 +17,28 @@ from sample_landing import (
     notice,
     sample_notices,
     write_notices,
-    write_reference,
+    write_register,
+    write_totals,
 )
 
 from ingestion.bodacc import landing_file
 
 DBT = Path(__file__).parent.parent / "dbt"
 TABLES = {
-    "intermediate.int_failures": "* exclude (notices_processed_at)",
+    "intermediate.int_failures": "* exclude (last_batch_number)",
     "marts.fct_failure": "*",
     "quality.rejected_notices": "*",
     "reporting.mart_failure_rate": "*",
 }
-A, B, C, D, E, F, G = (fictitious_siren(number) for number in range(90000, 90007))
+A, B, C, D, E, F, G, H, M, J, K, L = (fictitious_siren(n) for n in range(90000, 90012))
+COMPANIES = (A, B, C, D, E, F, G, H, M, J, K, L)
+STOCK_2027 = date(2027, 2, 1)
 FEBRUARY, MARCH, JUNE = date(2025, 2, 5), date(2025, 3, 10), date(2025, 6, 10)
 
 
 def dbt(database: Path, *arguments: str) -> None:
     command = ["dbt", "build", "--resource-type", "model", "--resource-type", "seed"]
+    command += ["--resource-type", "snapshot"]
     command += ["--profiles-dir", ".", "--target-path", str(database.parent / "target")]
     command += ["--vars", json.dumps({"full_data": False}), *arguments]
     environment = os.environ | {"DBT_DUCKDB_PATH": str(database), "DBT_TARGET": "ci"}
@@ -73,13 +77,21 @@ def databases(tmp_path_factory):
         notice(900010, F, LIQUIDATION, MARCH),
         notice(900011, G, LIQUIDATION, MARCH, notice_type="rectificatif")
         | {"previous_notice_id": "A900010", "published_on": "2025-07-20"},
+        # corrected once in the first load: company M replaces H, and L replaces K
+        notice(900020, H, LIQUIDATION, FEBRUARY),
+        notice(900021, M, LIQUIDATION, FEBRUARY, notice_type="rectificatif")
+        | {"previous_notice_id": "A900020", "published_on": "2025-07-20"},
+        notice(900022, K, LIQUIDATION, FEBRUARY),
+        notice(900023, L, LIQUIDATION, FEBRUARY, notice_type="rectificatif")
+        | {"previous_notice_id": "A900022", "published_on": "2025-07-20"},
     ]
     rows = sample_notices()
     write_notices(rows + first, landing)
-    write_reference(landing)
+    write_register(landing)
+    write_totals(landing)
     build_raw(database, landing)
     dbt(database)
-    before = {siren: failures(database, siren) for siren in (A, B, C, D, E, F, G)}
+    before = {siren: failures(database, siren) for siren in COMPANIES}
 
     link = {"published_on": "2025-08-20"}
     # The notices of companies C and F left the file of March.
@@ -89,10 +101,17 @@ def databases(tmp_path_factory):
         | {"previous_notice_id": "A900001"},
         notice(900007, E, LIQUIDATION, FEBRUARY, notice_type="rectificatif", **link)
         | {"previous_notice_id": "A900002"},
+        # corrected again: company J replaces M, which no new notice names
+        notice(900024, J, LIQUIDATION, FEBRUARY, notice_type="rectificatif", **link)
+        | {"previous_notice_id": "A900020"},
+        # cancelled: company L loses its failure, and the cancellation names K
+        notice(900025, K, LIQUIDATION, FEBRUARY, notice_type="annulation", **link)
+        | {"previous_notice_id": "A900022"},
         # a closure published late splits the single failure of company D
         notice(900008, D, CLOSURE, date(2025, 5, 2), **link),
     ]
     write_notices(rows + second, landing)
+    write_register(landing, STOCK_2027)
     build_raw(database, landing)
     dbt(database)
     return database, before, landing
@@ -101,20 +120,15 @@ def databases(tmp_path_factory):
 def test_each_change_of_the_past_reaches_the_failures(databases):
     database, before, _ = databases
 
-    assert before == {
-        A: [FEBRUARY],
-        B: [FEBRUARY],
-        C: [MARCH],
-        D: [MARCH],
-        E: [],
-        F: [],
-        G: [MARCH],
-    }
+    expected = {A: [FEBRUARY], B: [FEBRUARY], C: [MARCH], D: [MARCH], E: [], F: [], G: [MARCH]}
+    assert before == expected | {H: [], M: [FEBRUARY], J: [], K: [], L: [FEBRUARY]}
     assert failures(database, A) == []  # cancelled
     assert failures(database, B) == []  # the correction names another company
     assert failures(database, E) == [FEBRUARY]
     assert failures(database, C) == []  # withdrawn
     assert failures(database, G) == []  # its correction remains, but the original was withdrawn
+    assert (failures(database, M), failures(database, J)) == ([], [FEBRUARY])
+    assert (failures(database, K), failures(database, L)) == ([], [])
     assert failures(database, D) == [MARCH, JUNE]
 
 
@@ -140,3 +154,30 @@ def test_the_changed_month_was_really_loaded_again(databases):
         ids = connection.execute("select id from read_parquet(?)", [path]).fetchall()
     assert ("A900003",) not in ids
     assert ("A900004",) in ids
+
+
+def test_the_new_nomenclature_keeps_the_sectors_and_starts_a_new_version(databases):
+    database, _, _ = databases
+    with duckdb.connect(str(database), read_only=True) as connection:
+
+        def rows(query):
+            return connection.execute(query).fetchall()
+
+        sources = rows(
+            "select distinct sector_source from marts.fct_failure where sector_code != 'OTHER'"
+        )
+        assert ("judgment_date",) in sources
+        without_sector = rows(
+            "select count(*) from marts.fct_failure join marts.dim_company using (siren) "
+            "where fct_failure.sector_code = 'OTHER'"
+        )
+        assert without_sector == [(0,)]
+        versions = rows(
+            "select activity_nomenclature, dbt_valid_from::date, dbt_valid_to::date, "
+            "count(*) = (select count(distinct siren) from snapshots.snap_companies) "
+            "from snapshots.snap_companies group by all order by 2"
+        )
+    assert versions == [
+        ("NAFRev2", date(2026, 12, 1), STOCK_2027, True),
+        ("NAF2025", STOCK_2027, None, True),
+    ]

@@ -49,6 +49,26 @@ files as (
     ),
 {% endif %}
 
+-- The next model reads the batches that it has not seen. The number comes from the warehouse clock
+-- and always increases, even when a run starts from a computer whose clock is late.
+batch as (
+    select
+        cast(
+            greatest(
+                datediff(
+                    'second',
+                    cast('2020-01-01' as timestamp),
+                    cast(current_timestamp as timestamp)
+                ),
+                {% if is_incremental() %}
+                    (select coalesce(max(former.batch_number), 0) + 1 from {{ this }} as former)
+                {% else %}
+                    0
+                {% endif %}
+            ) as bigint
+        ) as batch_number
+),
+
 current_notices as (
     select
         source.notice_version_key,
@@ -73,9 +93,10 @@ current_notices as (
 )
 
 select
-    *,
-    cast('{{ run_started_at }}' as timestamp) as processed_at
+    current_notices.*,
+    batch.batch_number
 from current_notices
+cross join batch
 
 {% if is_incremental() %}
     union all
@@ -98,9 +119,10 @@ from current_notices
         former.source_file,
         changed_files.loaded_at,
         true as is_withdrawn,
-        cast('{{ run_started_at }}' as timestamp) as processed_at
+        batch.batch_number
     from {{ this }} as former
     inner join changed_files on former.source_file = changed_files.source_file
+    cross join batch
     left join source on former.notice_version_key = source.notice_version_key
     where source.notice_version_key is null
 {% endif %}

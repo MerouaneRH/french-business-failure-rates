@@ -12,35 +12,39 @@ with judgments as (
     where date_issue is null
 ),
 
+linked_notices as (
+    select
+        original_id,
+        company_key,
+        batch_number
+    from {{ ref('int_bodacc__linked_notices') }}
+),
+
 progress as (
-    select max(processed_at) as notices_processed_at from {{ ref('int_bodacc__notices') }}
+    select max(batch_number) as last_batch_number from linked_notices
 ),
 
 {% if is_incremental() %}
-    changed_notices as (
-        select
-            notice_id,
-            previous_notice_id,
-            company_key
-        from {{ ref('int_bodacc__notices') }}
-        where processed_at > (
-            select coalesce(max(former.notices_processed_at), cast('1900-01-01' as timestamp))
-            from {{ this }} as former
+    -- A notice can change the failure of a company that it does not name: the one of the original,
+    -- or the one named by an earlier correction. The whole chain is therefore touched.
+    changed_chains as (
+        select distinct linked_notices.original_id
+        from linked_notices
+        where linked_notices.batch_number > (
+            select coalesce(max(former.last_batch_number), 0) from {{ this }} as former
         )
     ),
 
     touched_companies as (
-        select company_key from changed_notices
+        select linked_notices.company_key
+        from linked_notices
+        inner join changed_chains on linked_notices.original_id = changed_chains.original_id
         union distinct
-        -- a correction or a cancellation touches the company of the original notice
-        select original.company_key
-        from {{ ref('int_bodacc__notices') }} as original
-        inner join changed_notices on original.notice_id = changed_notices.previous_notice_id
-        union distinct
-        -- and an original published again touches the company named by its correction
-        select correction.company_key
-        from {{ ref('int_bodacc__notices') }} as correction
-        inner join changed_notices on correction.previous_notice_id = changed_notices.notice_id
+        -- companies that no notice names any more, after a full refresh of the notices alone
+        select former.company_key
+        from {{ this }} as former
+        left join linked_notices on former.company_key = linked_notices.company_key
+        where linked_notices.company_key is null
     ),
 {% endif %}
 
@@ -116,6 +120,6 @@ result as (
 
 select
     result.*,
-    progress.notices_processed_at
+    progress.last_batch_number
 from result
 cross join progress

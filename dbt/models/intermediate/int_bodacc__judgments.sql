@@ -37,6 +37,10 @@ with typed as (
                 then 'start'
             when judgment_nature ilike 'Jugement de plan de redressement%' then 'end'
             when judgment_family = 'Jugement de clôture' then 'end'
+            -- the debtor could pay everyone, or the opening was withdrawn by the court
+            when judgment_nature ilike 'Jugement mettant fin à la procédure de redressement%'
+                then 'end'
+            when judgment_family = 'Rétractation sur tierce opposition' then 'end'
         end as judgment_role
     from {{ ref('int_bodacc__effective_notices') }}
 )

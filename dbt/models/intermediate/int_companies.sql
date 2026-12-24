@@ -5,8 +5,10 @@ with companies as (
     where siren is not null and not is_withdrawn
 ),
 
-latest as (
+-- The latest file, unless an older one must be replayed in the snapshot (see snap_companies).
+chosen as (
     select max(stock_date) as stock_date from {{ ref('stg_sirene__legal_units') }}
+    where stock_date <= cast('{{ var("stock_date", "9999-12-31") }}' as date)
 )
 
 select
@@ -20,16 +22,11 @@ select
     units.activity_nomenclature,
     units.activity_code_naf25,
     {{ legal_form('units.legal_category') }} as legal_form,
-    coalesce(sectors.sector_code, 'OTHER') as sector_code,
     -- The register holds creations in year 1 and in the future.
     case
         when units.created_on between cast('1800-01-01' as date) and units.stock_date
             then units.created_on
     end as created_on
 from {{ ref('stg_sirene__legal_units') }} as units
-inner join latest on units.stock_date = latest.stock_date
+inner join chosen on units.stock_date = chosen.stock_date
 inner join companies on units.siren = companies.siren
-left join {{ ref('naf_division_sector') }} as sectors
-    on
-        units.activity_nomenclature = sectors.naf_version
-        and left(units.activity_code, 2) = sectors.naf_division

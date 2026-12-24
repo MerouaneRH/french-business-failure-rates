@@ -26,15 +26,31 @@ cohorts as (
     group by creation_year, legal_form
 ),
 
-first_failures as (
+first_failure_dates as (
     select
+        created.siren,
         created.creation_year,
         created.legal_form,
-        datediff('month', created.created_on, min(failures.judged_on)) as months_to_failure
+        created.created_on,
+        min(failures.judged_on) as judged_on
     from {{ ref('fct_failure') }} as failures
     inner join created on failures.siren = created.siren
     where failures.judged_on >= created.created_on
     group by created.siren, created.creation_year, created.legal_form, created.created_on
+),
+
+-- Smallest N such that the judgment comes at most N months after the creation: 5 January to
+-- 6 February is 2 months, not 1.
+first_failures as (
+    select
+        creation_year,
+        legal_form,
+        datediff('month', created_on, judged_on)
+        + case
+            when extract(day from judged_on) > extract(day from created_on) then 1
+            else 0
+        end as months_to_failure
+    from first_failure_dates
 ),
 
 last_month as (

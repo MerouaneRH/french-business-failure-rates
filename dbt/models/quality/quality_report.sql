@@ -1,4 +1,9 @@
-{{ config(materialized='incremental', incremental_strategy='append', on_schema_change='fail') }}
+{{ config(
+    materialized='incremental',
+    incremental_strategy='append',
+    on_schema_change='fail',
+    full_refresh=false
+) }}
 
 -- One line per measure and per run. The history shows when the quality of a source changes.
 with judgments as (
@@ -21,7 +26,7 @@ failures as (
         count(*) as failures,
         sum(case when company_version_key = 'unknown' then 1 else 0 end) as unknown_companies,
         sum(case when department_source = 'court' then 1 else 0 end) as department_of_court,
-        sum(case when sector_source = 'latest' then 1 else 0 end) as sector_from_latest,
+        sum(case when sector_source = 'last_known' then 1 else 0 end) as sector_last_known,
         sum(case when sector_source = 'unknown' then 1 else 0 end) as sector_unknown
     from {{ ref('fct_failure') }}
 ),
@@ -83,8 +88,8 @@ measures as (
     from failures
     union all
     select
-        'failures_with_latest_sector' as measure,
-        cast(sector_from_latest as double) as measured_value
+        'failures_with_last_known_sector' as measure,
+        cast(sector_last_known as double) as measured_value
     from failures
     union all
     select

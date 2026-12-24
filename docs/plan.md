@@ -28,16 +28,16 @@ department. `REPORTING.MART_BDF_RECONCILIATION` compares them with ours at each 
 
 | 12 months to | Published | Companies with a SIREN | Gap | Counted in the rates | Gap |
 |---|---|---|---|---|---|
-| August 2026 | 70,766 | 66,563 | -5.9% | 70,923 | +0.2% |
-| December 2025 | 68,502 | 64,737 | -5.5% | 69,026 | +0.8% |
-| December 2019 | 51,145 | 48,274 | -5.6% | 51,463 | +0.6% |
-| December 2014 | 62,564 | 57,657 | -7.8% | 62,442 | -0.2% |
+| August 2026 | 70,766 | 66,639 | -5.8% | 70,999 | +0.3% |
+| December 2025 | 68,502 | 64,811 | -5.4% | 69,100 | +0.9% |
+| December 2019 | 51,145 | 48,329 | -5.5% | 51,518 | +0.7% |
+| December 2014 | 62,564 | 57,701 | -7.8% | 62,486 | -0.1% |
 
-At every year end since 2009 the counted total is between -0.3% and +1.3% of the published one. By
-department the mean gap is 1.8% (August 2026), against 7.6% with identified companies only.
+At every year end since 2009 the counted total is between -0.2% and +1.4% of the published one. By
+department the mean gap is 1.8% (August 2026), against 7.5% with identified companies only.
 
-**Sectors.** A notice without a SIREN has no sector, so sector rates are too low, and unevenly: -1%
-in hotels and restaurants, -2% in trade, -8% in transport, -13% in construction and finance.
+**Sectors.** A notice without a SIREN has no sector, so sector rates are too low, and unevenly: less
+than 1% in hotels and restaurants, 2% in trade, 8% in transport, 13% in construction and finance.
 
 **Alsace-Moselle.** Local law also allows the bankruptcy of private individuals (code de commerce,
 article L670-1). In Bas-Rhin, Haut-Rhin and Moselle, the notices without a SIREN exceed the published
@@ -73,8 +73,9 @@ Agriculture is out of scope for the rates: INSEE publishes no active stock for i
 
 **Failure.** Same definition as Banque de France: a legal unit placed in *redressement* or
 *liquidation judiciaire*, dated by the judgment. *Sauvegarde* is excluded. A liquidation that follows
-a redressement belongs to the same failure, unless the procedure was closed or a plan was adopted in
-between. The rule comes
+a redressement belongs to the same failure, unless the procedure was closed, a plan was adopted or
+the opening was withdrawn in between. Appeal decisions are not followed: their label does not say
+which judgment they change (4,157 notices). The rule comes
 from their method note, not from the gap. The text classifier only reads catch-all notices. On
 labelled notices of 2025 and 2026 it recognises 97.7% of liquidations and 99.3% of redressements. It
 is weak on older texts (15.8% of liquidations in 2014), which rarely give the insolvency date: they
@@ -107,7 +108,8 @@ with each other.
 - `rejected_notices`: missing or unknown SIREN, doubtful judgment date, correction of an unknown
   notice.
 - `quality_report`: about twenty measures added at each run.
-- `snap_companies`: what SIRENE said in each monthly file (dbt snapshot).
+- `snap_companies`: what SIRENE said in each monthly file (dbt snapshot). RAW keeps every file, so it
+  can be rebuilt by replaying the dates in order.
 
 The star schema (`fct_failure` and the dimensions) lives in the `MARTS` schema and holds SIRENs. The
 aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role can read.
@@ -120,6 +122,9 @@ aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role ca
 | Age read through creation cohorts | INSEE publishes no age | rate by age on SIRENE |
 | Notices merged on notice id, by publication date | a late judgment still arrives with a recent notice | filter on judgment date |
 | A notice that leaves its file is marked as withdrawn, and a company left without failure gets a row numbered 0 | delete and insert only sees the companies of the new batch: a cancelled failure would stay forever | deleting rows in a hook, outside the main statement |
+| Whole chain of corrections and cancellations recomputed | a second correction can remove the failure of a company that it does not name | companies named by the new notices only |
+| Batch number given by the warehouse | a run started from a computer whose clock is late would be skipped | time of the dbt run |
+| Last NAF Rev. 2 code used when the current one is unknown | from 2027-01-05 every company moves to NAF 2025 and would leave the rates | sector *other* |
 | Company dimension limited to companies with a notice | 1.1 million companies instead of 30 million, and less personal data | the whole register |
 | Failures rebuilt for every company touched by a new notice (delete and insert by SIREN) | one failure spans several notices, and a cancelled notice must remove its failure | merge on notice id, which would count a redressement and its liquidation twice |
 | SCD2 started from the INSEE history, then extended by our dated SIRENE files | past judgments need a version valid on their date; our files alone start in December 2026 | our files only, or today's state |
@@ -137,8 +142,8 @@ show what was known on a given day.
 
 ## Personal data
 
-**Never stored.** Names and addresses are not requested from BODACC. The text of a judgment is read in
-memory to find its type. The SIRENE files published by INSEE do contain names: only the useful columns
+**Never stored.** Names and streets are not requested from BODACC. The postcode and the text of a
+judgment are read in memory: only the department and the type of the judgment are written. The SIRENE files published by INSEE do contain names: only the useful columns
 are kept, and the published file is deleted as soon as it is loaded, even when the load fails.
 
 **What remains.** A SIREN can lead back to a person when the company is a sole trader. The landing
@@ -147,7 +152,9 @@ diffusion of their data. Therefore:
 
 - landing files and the RAW layer are never published, and only LOADER and TRANSFORMER can read them;
 - the SIREN stays in the warehouse and never reaches a published mart or the dashboard;
-- published results are aggregates, with small cells hidden;
+- published results are aggregates. Counts from 1 to 4 are hidden because a rate on so few failures
+  is not reliable. This is not a protection: BODACC is public, and a hidden count can be found by
+  subtraction;
 - the diffusion status used is the most recent one.
 
 The Snowflake account runs in AWS Zurich (`eu-central-2`), in Switzerland, outside the EU. The European

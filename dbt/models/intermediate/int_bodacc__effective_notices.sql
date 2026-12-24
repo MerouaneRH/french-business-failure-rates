@@ -1,19 +1,26 @@
 -- What each notice says today: the last correction replaces its content, a cancelled one
 -- disappears.
 with notices as (
-    select * from {{ ref('int_bodacc__notices') }}
+    select * from {{ ref('int_bodacc__linked_notices') }}
     where not is_withdrawn
-),
-
-corrections as (
-    select * from notices
-    where notice_type = 'rectificatif' and previous_notice_id is not null
-    qualify row_number() over (partition by previous_notice_id order by notice_id desc) = 1
 ),
 
 cancellations as (
     select distinct previous_notice_id from notices
     where notice_type = 'annulation' and previous_notice_id is not null
+),
+
+corrections as (
+    select notices.* from notices
+    left join cancellations on notices.notice_id = cancellations.previous_notice_id
+    where
+        notices.notice_type = 'rectificatif'
+        and notices.previous_notice_id is not null
+        and cancellations.previous_notice_id is null
+    qualify row_number() over (
+        partition by notices.original_id
+        order by notices.source_published_on desc, notices.notice_id desc
+    ) = 1
 ),
 
 corrected as (
@@ -40,7 +47,7 @@ corrected as (
         correction.notice_id as correction_id
     from notices as original
     left join corrections as correction
-        on original.notice_id = correction.previous_notice_id
+        on original.notice_id = correction.original_id
     left join cancellations
         on original.notice_id = cancellations.previous_notice_id
     where

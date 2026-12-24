@@ -48,3 +48,35 @@ unit_tests:
         - {month_end: "2025-01-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
         - {month_end: "2025-01-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 3, failure_rate_pct: 1.2, unidentified_failures_12m: 1, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}
         - {month_end: "2025-01-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 3, failure_rate_pct: 1.2, unidentified_failures_12m: 1, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}
+
+  - name: a_cohort_counts_failures_within_n_full_months
+    description: >
+      Created on 5 January 2020: a failure on 5 July is within 6 months, one on 6 July is not. Only
+      the first failure counts, and a horizon appears once the whole year has been followed.
+    model: mart_cohort_failure
+    given:
+      - input: ref('stg_sirene__legal_units')
+        rows:
+          - {siren: "1", created_on: "2020-01-05", legal_category: "5710", stock_date: "2021-08-01"}
+          - {siren: "2", created_on: "2020-01-05", legal_category: "5710", stock_date: "2021-08-01"}
+          - {siren: "3", created_on: "2020-12-31", legal_category: "5710", stock_date: "2021-08-01"}
+          - {siren: "4", created_on: "2020-06-01", legal_category: "1000", stock_date: "2021-08-01"}
+          - {siren: "4", created_on: "2020-06-01", legal_category: "1000", stock_date: "2021-07-01"}
+      - input: ref('fct_failure')
+        rows:
+          - {siren: "1", judged_on: "2020-07-05"}
+          - {siren: "1", judged_on: "2021-02-01"}
+          - {siren: "2", judged_on: "2020-07-06"}
+          - {siren: "3", judged_on: "2020-01-01"}  # before the creation date
+      - input: ref('int_months')
+        rows:
+          - {month_end: "2021-12-31", is_provisional: false}
+          - {month_end: "2022-01-31", is_provisional: true}
+      - input: ref('dim_date')  # one horizon of 6 months per row
+        rows: [{date_day: "2020-01-01"}, {date_day: "2020-01-02"}, {date_day: "2020-01-03"}]
+    expect:
+      rows:
+        - {creation_year: 2020, legal_form: commercial_company, months_since_creation: 6, companies: 3, failed_companies: 1}
+        - {creation_year: 2020, legal_form: commercial_company, months_since_creation: 12, companies: 3, failed_companies: 2}
+        - {creation_year: 2020, legal_form: sole_trader, months_since_creation: 6, companies: 1, failed_companies: 0}
+        - {creation_year: 2020, legal_form: sole_trader, months_since_creation: 12, companies: 1, failed_companies: 0}

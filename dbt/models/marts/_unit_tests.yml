@@ -1,0 +1,33 @@
+version: 2
+
+unit_tests:
+  - name: a_new_nomenclature_does_not_erase_the_sector
+    description: >
+      SIRENE uses NAF 2025 from 2027-01-05. Until the mapping knows the new codes, the last NAF Rev. 2
+      code of the company gives the sector.
+    model: fct_failure
+    given:
+      - input: ref('int_failures')
+        rows:
+          - {notice_id: before, siren: "1", failure_number: 1, judged_on: "2026-12-31", judgment_role: start}
+          - {notice_id: after, siren: "1", failure_number: 2, judged_on: "2027-02-01", judgment_role: start}
+          - {notice_id: new_company, siren: "2", failure_number: 1, judged_on: "2027-02-01", judgment_role: restart}
+          - {notice_id: not_in_register, siren: "3", failure_number: 1, judged_on: "2026-02-01", judgment_role: start}
+          - {notice_id: gone, siren: "1", failure_number: 0}
+          - {notice_id: no_siren, failure_number: 1, judged_on: "2026-02-01", judgment_role: start}
+      - input: ref('dim_company')
+        rows:
+          - {company_version_key: "1:a", siren: "1", valid_from: "2010-01-01", valid_to: "2020-12-31", sector_code: G}
+          - {company_version_key: "1:b", siren: "1", valid_from: "2021-01-01", valid_to: "2027-01-04", sector_code: I}
+          - {company_version_key: "1:c", siren: "1", valid_from: "2027-01-05", valid_to: "9999-12-31", sector_code: null}
+          - {company_version_key: "2:a", siren: "2", valid_from: "2027-01-10", valid_to: "9999-12-31", sector_code: null}
+      - input: ref('int_companies')
+        rows:
+          - {siren: "1", created_on: "2010-01-31"}
+          - {siren: "2", created_on: "2027-01-10"}
+    expect:
+      rows:
+        - {failure_id: before, company_version_key: "1:b", sector_code: I, sector_source: judgment_date, age_in_months: 203, is_plan_failure: false}
+        - {failure_id: after, company_version_key: "1:c", sector_code: I, sector_source: last_known, age_in_months: 204, is_plan_failure: false}
+        - {failure_id: new_company, company_version_key: "2:a", sector_code: OTHER, sector_source: unknown, age_in_months: 0, is_plan_failure: true}
+        - {failure_id: not_in_register, company_version_key: unknown, sector_code: OTHER, sector_source: unknown, age_in_months: null, is_plan_failure: false}

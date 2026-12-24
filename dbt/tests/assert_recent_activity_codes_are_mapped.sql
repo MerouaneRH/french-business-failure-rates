@@ -1,6 +1,5 @@
-{{ config(severity='warn') }}
--- SIRENE moves to NAF 2025 on 2027-01-05. Until the mapping has the new codes, recent failures
--- would silently lose their sector.
+-- SIRENE moves to NAF 2025 on 2027-01-05. A company created after that has no NAF Rev. 2 code: its
+-- failures would lose their sector, and leave the rates, until the mapping holds the new codes.
 select
     count(*) as failures,
     sum(case when sector_code = 'OTHER' then 1 else 0 end) as without_sector
