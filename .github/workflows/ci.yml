@@ -27,7 +27,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run sqlfluff lint dbt/tests
+      - run: uv run sqlfluff lint dbt/tests snowflake
       - run: uv run pytest
       - name: dbt build on DuckDB, no Snowflake needed
         working-directory: dbt

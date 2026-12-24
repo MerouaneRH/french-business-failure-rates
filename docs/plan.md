@@ -86,6 +86,9 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 - `rejected_notices`: missing SIREN, unknown SIREN, judgment after the repaired publication
   date, duplicate.
 
+The star schema (`fct_failure` and the dimensions) lives in the `MARTS` schema and holds SIRENs. The
+aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role can read.
+
 ## Decisions
 
 | Choice | Reason | Rejected alternative |
@@ -97,6 +100,7 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 | SCD2 started from the INSEE history, then extended by our dated SIRENE files | past judgments need a version valid on their date; our files alone start in December 2026 | our files only, or today's state |
 | Sector mapping keyed by NAF version | SIRENE moves to NAF 2025 on 2027-01-05, Banque de France still publishes in NAF Rev. 2 | one mapping without a version |
 | GitHub Actions | one scheduled flow; Snowflake trials block outbound calls | Airflow |
+| Three roles (LOADER, TRANSFORMER, REPORTER), one service user per program | a leaked ingestion key cannot read the models, and dbt cannot change the raw data | one role with every right |
 | SQL in Snowflake | the largest table has 72.7 million rows | PySpark, reviewed after phase 5 |
 
 The INSEE history says when a value was valid, not when it became known. Only our own dated files
@@ -116,6 +120,9 @@ diffusion of their data. Therefore:
 - the SIREN stays in the warehouse and never reaches a published mart or the dashboard;
 - published results are aggregates, with small cells hidden;
 - the diffusion status used is the most recent one.
+
+The Snowflake account runs in AWS Zurich (`eu-central-2`), in Switzerland, outside the EU. The European
+Commission recognises Switzerland as offering an adequate level of data protection.
 
 The exact legal obligations have not been checked with a specialist.
 

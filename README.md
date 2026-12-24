@@ -28,3 +28,9 @@ python3 scripts/check_repo.py
 
 After cloning, enable the local hooks with `git config core.hooksPath .githooks` and
 `scripts/install_gitleaks.sh`.
+
+## Set up Snowflake
+
+1. Read `snowflake/01_setup.sql`, then run it in Snowsight as the account owner.
+2. Run `scripts/create_service_keys.sh` on a Mac. It prints the SQL that registers the public keys.
+3. Run that SQL in Snowsight. The private keys stay in `~/.snowflake-keys`, outside the repository.
