@@ -2,6 +2,7 @@
 
 One landing file is the unit of replacement: when its content changes, its former rows are deleted
 and the new ones are copied in the same transaction. LOADED_FILES remembers the digest of each file.
+A file is never renamed or removed: its rows would stay in RAW.
 """
 
 import hashlib
@@ -15,6 +16,18 @@ from ingestion.bodacc import SCHEMA as BODACC_SCHEMA
 
 STAGE = "RAW.LANDING"
 UPLOAD_THREADS = 8
+METADATA_COLUMNS = {"_source_file": "varchar", "_loaded_at": "timestamp_ltz"}
+TYPE_NAMES = {"integer": "number"}  # the name that Snowflake shows for a declared type
+CONTROL_TABLES = (
+    "create table if not exists RAW.LOADED_FILES (source_file varchar not null, "
+    "sha256 varchar not null, row_count integer not null, loaded_at timestamp_ltz not null)",
+    "create table if not exists RAW.LOAD_LOG (source_table varchar not null, "
+    "checked_at timestamp_ltz not null, files_checked integer not null, "
+    "files_loaded integer not null, rows_loaded integer not null)",
+    "create table if not exists RAW.LOAD_LOCK (taken_at timestamp_ltz)",
+    "insert into RAW.LOAD_LOCK select current_timestamp() "
+    "where not exists (select 1 from RAW.LOAD_LOCK)",
+)
 
 
 @dataclass(frozen=True)
@@ -118,16 +131,24 @@ def landing_files(source: Source, landing: Path) -> list[LandingFile]:
     return files
 
 
-def _create_tables(cursor, source: Source) -> None:
-    cursor.execute(
-        "create table if not exists RAW.LOADED_FILES (source_file varchar not null, "
-        "sha256 varchar not null, row_count integer not null, loaded_at timestamp_ltz not null)"
-    )
-    columns = ", ".join(f"{name} {kind}" for name, kind in source.columns.items())
-    cursor.execute(
-        f"create table if not exists {source.table} "
-        f"({columns}, _source_file varchar, _loaded_at timestamp_ltz)"
-    )
+def _prepare_table(cursor, source: Source) -> None:
+    """Create the table, or refuse a table whose columns are not the expected ones.
+
+    COPY ignores a column that the table does not have: the load would look complete without it.
+    """
+    for statement in CONTROL_TABLES:
+        cursor.execute(statement)
+    expected = source.columns | METADATA_COLUMNS
+    columns = ", ".join(f"{name} {kind}" for name, kind in expected.items())
+    cursor.execute(f"create table if not exists {source.table} ({columns})")
+    cursor.execute(f"describe table {source.table}")
+    found = {row[0].lower(): row[1].partition("(")[0].lower() for row in cursor.fetchall()}
+    wanted = {name: TYPE_NAMES.get(kind, kind) for name, kind in expected.items()}
+    if found != wanted:
+        difference = ", ".join(
+            sorted(f"{name} {kind}" for name, kind in found.items() ^ wanted.items())
+        )
+        raise RejectedLoadError(f"{source.table} must be migrated first: {difference}")
 
 
 def _upload(connection, file: LandingFile) -> None:
@@ -175,20 +196,25 @@ def load_source(connection, source: Source, landing: Path) -> LoadResult:
     if not files:
         raise RejectedLoadError(f"no landing file for {source.table} in {landing / source.folder}")
     cursor = connection.cursor()
-    _create_tables(cursor, source)
-    cursor.execute("select source_file, sha256 from RAW.LOADED_FILES")
-    known = dict(cursor.fetchall())
-    changed = [file for file in files if known.get(file.name) != file.digest]
-    if not changed:
-        return LoadResult(source.table, files=0, rows=0)
-
-    with ThreadPoolExecutor(UPLOAD_THREADS) as pool:
-        list(pool.map(lambda file: _upload(connection, file), changed))
+    _prepare_table(cursor, source)
     cursor.execute("begin")
     try:
-        _replace_rows(cursor, source, changed)
+        # A second load waits here until the first one ends, then sees the files it loaded.
+        cursor.execute("update RAW.LOAD_LOCK set taken_at = current_timestamp()")
+        cursor.execute("select source_file, sha256 from RAW.LOADED_FILES")
+        known = dict(cursor.fetchall())
+        changed = [file for file in files if known.get(file.name) != file.digest]
+        if changed:
+            with ThreadPoolExecutor(UPLOAD_THREADS) as pool:
+                list(pool.map(lambda file: _upload(connection, file), changed))
+            _replace_rows(cursor, source, changed)
+        result = LoadResult(source.table, len(changed), sum(file.rows for file in changed))
+        cursor.execute(
+            "insert into RAW.LOAD_LOG values (%s, current_timestamp(), %s, %s, %s)",
+            [source.table, len(files), result.files, result.rows],
+        )
     except BaseException:
         cursor.execute("rollback")
         raise
     cursor.execute("commit")
-    return LoadResult(source.table, len(changed), sum(file.rows for file in changed))
+    return result

@@ -12,13 +12,15 @@ DATABASE = "BUSINESS_FAILURES"
 
 def _passphrase(user: str) -> str:
     """Read the passphrase from the environment (CI) or from the macOS keychain (local)."""
-    from_environment = os.environ.get("SNOWFLAKE_KEY_PASSPHRASE")
-    if from_environment:
-        return from_environment
+    variable = f"{user}_KEY_PASSPHRASE"
+    if variable in os.environ:
+        return os.environ[variable]
     command = ["security", "find-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w"]
-    found = subprocess.run(command, capture_output=True, text=True)  # noqa: S603
-    if found.returncode != 0:
-        raise RuntimeError(f"no key passphrase for {user}: run scripts/create_service_keys.sh")
+    try:
+        found = subprocess.run(command, capture_output=True, text=True, check=True)  # noqa: S603
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        message = f"set {variable}, or run scripts/create_service_keys.sh on a Mac"
+        raise RuntimeError(message) from None
     return found.stdout.strip()
 
 

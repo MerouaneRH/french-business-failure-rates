@@ -102,6 +102,8 @@ aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role ca
 | GitHub Actions | one scheduled flow; Snowflake trials block outbound calls | Airflow |
 | Three roles (LOADER, TRANSFORMER, REPORTER), one service user per program | a leaked ingestion key cannot read the models, and dbt cannot change the raw data | one role with every right |
 | Landing file as the unit of replacement: delete its rows and copy them again in one transaction | a load can be run again after any failure, and a wrong row count cancels it | append and remove duplicates later |
+| One lock row updated first in every load | two loads at once would both see a new file as missing and copy it twice | relying on the scheduler alone |
+| Columns of the RAW table compared with the expected ones before each load | COPY ignores a column that the table lacks, and the row count still matches | trusting the row count |
 | SIRENE files written with row groups of 8 million rows | Snowflake read the whole file once per row group: 61.6 GB scanned for a 249 MB file, and the history hit the 30-minute limit | default row groups; a larger warehouse |
 | SQL in Snowflake | the largest table has 72.7 million rows | PySpark, reviewed after phase 5 |
 

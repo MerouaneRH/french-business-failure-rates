@@ -32,17 +32,24 @@ def test_another_error_is_not_taken_for_a_refusal():
         check_access.is_allowed(FailingCursor("syntax error line 1"), "selec 1")
 
 
-def test_passphrase_comes_from_the_environment_first(monkeypatch):
-    monkeypatch.setenv("SNOWFLAKE_KEY_PASSPHRASE", "from-ci")
+def test_each_user_has_its_own_passphrase_in_the_environment(monkeypatch):
+    monkeypatch.setenv("LOADER_SVC_KEY_PASSPHRASE", "one")
+    monkeypatch.setenv("TRANSFORMER_SVC_KEY_PASSPHRASE", "two")
     monkeypatch.setattr(subprocess, "run", lambda *_, **__: pytest.fail("keychain was read"))
 
-    assert warehouse._passphrase("LOADER_SVC") == "from-ci"
+    assert warehouse._passphrase("LOADER_SVC") == "one"
+    assert warehouse._passphrase("TRANSFORMER_SVC") == "two"
 
 
-def test_a_missing_passphrase_is_explained(monkeypatch):
-    monkeypatch.delenv("SNOWFLAKE_KEY_PASSPHRASE", raising=False)
-    missing = subprocess.CompletedProcess([], returncode=44, stdout="", stderr="")
-    monkeypatch.setattr(subprocess, "run", lambda *_, **__: missing)
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError("security"), subprocess.CalledProcessError(44, "security")]
+)
+def test_a_missing_passphrase_is_explained(monkeypatch, error):
+    def fail(*_, **__):
+        raise error
 
-    with pytest.raises(RuntimeError, match="create_service_keys.sh"):
+    monkeypatch.delenv("LOADER_SVC_KEY_PASSPHRASE", raising=False)
+    monkeypatch.setattr(subprocess, "run", fail)
+
+    with pytest.raises(RuntimeError, match="LOADER_SVC_KEY_PASSPHRASE"):
         warehouse._passphrase("LOADER_SVC")
