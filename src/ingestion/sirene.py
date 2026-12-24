@@ -50,6 +50,9 @@ URL_NAMES = {
     "legal_units": "stock-stockunitelegale-parquet.parquet",
     "legal_unit_history": "stock-stockunitelegalehistorique-parquet.parquet",
 }
+# Snowflake reads a staged file once per row group: with the default size, loading the history
+# meant reading 400 MB 590 times. Large row groups keep that number low.
+ROW_GROUP_SIZE = 8_000_000
 
 
 @dataclass(frozen=True)
@@ -97,7 +100,8 @@ def land_stock(source: Path, kind: str, stock_date: date, landing: Path) -> tupl
         try:
             connection.execute(
                 f"copy (select {', '.join(selected)} from read_parquet($source)) "  # noqa: S608
-                f"to {sql_text(temporary)} (format parquet, compression zstd)",
+                f"to {sql_text(temporary)} "
+                f"(format parquet, compression zstd, row_group_size {ROW_GROUP_SIZE})",
                 {"source": str(source)},
             )
             rows = connection.execute(

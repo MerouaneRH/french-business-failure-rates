@@ -19,10 +19,10 @@ DAY = date(2026, 12, 1)
 PERSONAL = ["nomUniteLegale", "prenom1UniteLegale", "denominationUniteLegale"]
 
 
-def sirene_file(path, extra=(), without=()):
+def sirene_file(path, extra=(), without=(), rows=3):
     names = [n for n in [*COLUMNS["legal_units"], *PERSONAL, *extra] if n not in without]
     columns = ", ".join(f"'{name} value' as \"{name}\"" for name in names)
-    duckdb.sql(f"copy (select {columns} from range(3)) to '{path}' (format parquet)")  # noqa: S608
+    duckdb.sql(f"copy (select {columns} from range({rows})) to '{path}' (format parquet)")  # noqa: S608
     return path
 
 
@@ -50,6 +50,17 @@ def test_a_removed_column_stops_the_load(tmp_path):
     source = sirene_file(tmp_path / "in.parquet", without=["dateCreationUniteLegale"])
     with pytest.raises(LookupError, match="dateCreationUniteLegale"):
         land_stock(source, "legal_units", DAY, tmp_path)
+
+
+def test_landing_files_have_large_row_groups(tmp_path):
+    """Snowflake reads the whole file again for each row group."""
+    source = sirene_file(tmp_path / "in.parquet", rows=300_000)
+    target, _ = land_stock(source, "legal_units", DAY, tmp_path)
+    with duckdb.connect() as connection:
+        groups = connection.execute(
+            "select distinct row_group_id from parquet_metadata($path)", {"path": str(target)}
+        ).fetchall()
+    assert len(groups) == 1
 
 
 def test_two_stock_dates_are_kept_side_by_side(tmp_path):

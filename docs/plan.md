@@ -101,6 +101,8 @@ aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role ca
 | Sector mapping keyed by NAF version | SIRENE moves to NAF 2025 on 2027-01-05, Banque de France still publishes in NAF Rev. 2 | one mapping without a version |
 | GitHub Actions | one scheduled flow; Snowflake trials block outbound calls | Airflow |
 | Three roles (LOADER, TRANSFORMER, REPORTER), one service user per program | a leaked ingestion key cannot read the models, and dbt cannot change the raw data | one role with every right |
+| Landing file as the unit of replacement: delete its rows and copy them again in one transaction | a load can be run again after any failure, and a wrong row count cancels it | append and remove duplicates later |
+| SIRENE files written with row groups of 8 million rows | Snowflake read the whole file once per row group: 61.6 GB scanned for a 249 MB file, and the history hit the 30-minute limit | default row groups; a larger warehouse |
 | SQL in Snowflake | the largest table has 72.7 million rows | PySpark, reviewed after phase 5 |
 
 The INSEE history says when a value was valid, not when it became known. Only our own dated files

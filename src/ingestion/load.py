@@ -111,7 +111,7 @@ def landing_files(source: Source, landing: Path) -> list[LandingFile]:
             rows = connection.execute(
                 f"select count(*) from {relation}",  # noqa: S608
                 {"path": str(path)},
-            ).fetchone()[0]
+            ).fetchall()[0][0]
             with path.open("rb") as content:
                 digest = hashlib.file_digest(content, "sha256").hexdigest()
             files.append(LandingFile(path, name, digest, rows))
