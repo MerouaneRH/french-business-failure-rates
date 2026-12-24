@@ -41,9 +41,16 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM"]
 dialect = "snowflake"
 templater = "jinja"
 max_line_length = 100
+# ST06: columns are ordered by meaning. AM04: a test may return every column of the bad rows.
+exclude_rules = "ST06,AM04"
 
 [tool.sqlfluff.templater.jinja]
 apply_dbt_builtins = true
+load_macros_from_path = "dbt/macros/bodacc.sql,dbt/macros/sirene.sql"
+
+[tool.sqlfluff.templater.jinja.context]
+run_started_at = "2026-01-01"
+invocation_id = "lint"
 
 [tool.sqlfluff.rules.capitalisation.keywords]
 capitalisation_policy = "lower"

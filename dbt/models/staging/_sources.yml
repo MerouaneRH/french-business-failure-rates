@@ -1,0 +1,38 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Copy of the landing files, written by the Python loader. Never published: a SIREN can lead
+      back to a sole trader.
+    schema: raw
+    tables:
+      - name: bodacc_notices
+        description: Insolvency notices since 2008, one row per notice.
+        config:
+          # The data itself must be recent: BODACC is published several times a week.
+          loaded_at_query: "select cast(max(published_on) as timestamp) from {{ this }}"
+          freshness:
+            warn_after: {count: 7, period: day}
+            error_after: {count: 35, period: day}
+        columns:
+          - name: id
+            data_tests: [not_null, unique]
+          - name: notice_type
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [annonce, rectificatif, annulation]
+      - name: sirene_legal_units
+        description: Company register, one row per company and per monthly file.
+      - name: sirene_legal_unit_history
+        description: Past values of each company, published again in full every month.
+      - name: insee_active_legal_units
+        description: Economically active companies by year, department and activity.
+      - name: load_log
+        description: One row per table each time the loader runs, even when nothing changed.
+        config:
+          loaded_at_field: checked_at
+          freshness:
+            warn_after: {count: 8, period: day}
+            error_after: {count: 35, period: day}

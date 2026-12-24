@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: stg_bodacc__notices
+    description: Notices with repaired accents and dates. One row per notice, nothing removed.
+    columns:
+      - name: notice_id
+        data_tests: [not_null, unique]
+      - name: judged_on
+        description: Empty when the notice gives no date. An unreadable date fails the test below.
+    data_tests:
+      - no_unread_date:
+          arguments: {date_column: judged_on, flag_column: has_judgment_date}
+
+  - name: stg_sirene__legal_units
+    description: One row per company and monthly file.
+    columns:
+      - name: stock_date
+        data_tests: [not_null]
+
+  - name: stg_sirene__legal_unit_history
+    description: One row per company, period and monthly file. Empty limits become year 1 and year 9999.
+    columns:
+      - name: stock_date
+        data_tests: [not_null]
+
+  - name: stg_insee__active_legal_units
+    description: Economically active companies by year, department and activity code.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [stock_year, department_code, activity_code]}

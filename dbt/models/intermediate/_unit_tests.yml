@@ -1,0 +1,99 @@
+version: 2
+
+unit_tests:
+  - name: corrections_cancellations_and_swapped_dates
+    model: int_bodacc__effective_notices
+    given:
+      - input: ref('int_bodacc__notices')
+        rows:
+          # corrected twice: the last correction wins, and keeps what it does not repeat
+          - {notice_id: A1, notice_type: annonce, siren: "111", court_department_code: "75", judged_on: "2026-03-01", source_published_on: "2026-03-10", is_withdrawn: false}
+          - {notice_id: B1, notice_type: rectificatif, previous_notice_id: A1, judged_on: "2026-03-02", source_published_on: "2026-04-01", is_withdrawn: false}
+          - {notice_id: B2, notice_type: rectificatif, previous_notice_id: A1, siren: "222", judged_on: "2026-03-03", source_published_on: "2026-05-01", is_withdrawn: false}
+          # cancelled
+          - {notice_id: A2, notice_type: annonce, siren: "333", judged_on: "2026-03-01", source_published_on: "2026-03-10", is_withdrawn: false}
+          - {notice_id: C1, notice_type: annulation, previous_notice_id: A2, source_published_on: "2026-04-01", is_withdrawn: false}
+          # its cancellation was withdrawn
+          - {notice_id: A3, notice_type: annonce, siren: "444", judged_on: "2026-03-01", source_published_on: "2026-03-10", is_withdrawn: false}
+          - {notice_id: C2, notice_type: annulation, previous_notice_id: A3, source_published_on: "2026-04-01", is_withdrawn: true}
+          # published on 1 February, written 2 January; judged in a neighbouring department
+          - {notice_id: A4, notice_type: annonce, siren: "555", company_department_code: "25", court_department_code: "90", judged_on: "2012-01-20", source_published_on: "2012-01-02", is_withdrawn: false}
+          # judged after its publication, and no swap explains it
+          - {notice_id: A5, notice_type: annonce, siren_issue: missing_siren, judged_on: "2030-01-20", source_published_on: "2012-01-02", is_withdrawn: false}
+    expect:
+      rows:
+        - {notice_id: A1, siren: "222", company_key: "222", department_code: "75", department_source: court, judged_on: "2026-03-03", published_on: "2026-03-10", correction_id: B2, siren_issue: null}
+        - {notice_id: A3, siren: "444", company_key: "444", department_code: null, department_source: court, judged_on: "2026-03-01", published_on: "2026-03-10", correction_id: null, siren_issue: null}
+        - {notice_id: A4, siren: "555", company_key: "555", department_code: "25", department_source: company, judged_on: "2012-01-20", published_on: "2012-02-01", correction_id: null, siren_issue: null}
+        - {notice_id: A5, siren: null, company_key: "notice:A5", department_code: null, department_source: court, judged_on: "2030-01-20", published_on: "2012-01-02", correction_id: null, siren_issue: missing_siren}
+
+  - name: judgments_get_the_right_role
+    model: int_bodacc__judgments
+    given:
+      - input: ref('int_bodacc__effective_notices')
+        rows:
+          - {notice_id: liquidation, judgment_family: "Jugement d'ouverture", judgment_nature: "Jugement d'ouverture de liquidation judiciaire", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: extension, judgment_family: "Jugement d'ouverture", judgment_nature: "Jugement d'extension de liquidation judiciaire", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: resolution, judgment_family: "Jugement prononçant", judgment_nature: "Jugement prononçant la résolution du plan de redressement et la liquidation judiciaire", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: from_sauvegarde, judgment_family: "Extrait de jugement", judgment_nature: "Jugement de conversion en redressement judiciaire de la procédure de sauvegarde", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: plan, judgment_family: "Extrait de jugement", judgment_nature: "Jugement de plan de redressement", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: closure, judgment_family: "Jugement de clôture", judgment_nature: "Jugement de clôture pour insuffisance d'actif", judged_on: null, published_on: "2026-03-10"}
+          - {notice_id: read_in_text, judgment_family: "Extrait de jugement", judgment_nature: "Autre jugement et ordonnance", judgment_text_type: opening_redressement, judged_on: "2026-04-01", published_on: "2026-03-10"}
+          - {notice_id: old, judgment_family: "Extrait de jugement", judgment_nature: "Autre jugement et ordonnance", judgment_text_type: liquidation_unspecified, judged_on: "2016-04-01", published_on: "2026-03-10"}
+          # these four are not failures
+          - {notice_id: sauvegarde, judgment_family: "Jugement d'ouverture", judgment_nature: "Jugement d'ouverture d'une procédure de sauvegarde", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: claims, judgment_family: "Avis de dépôt", judgment_nature: "Liste des créances nées après le jugement d'ouverture d'une procédure de liquidation judiciaire", judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: conversion, judgment_family: "Extrait de jugement", judgment_nature: "Autre jugement et ordonnance", judgment_text_type: conversion, judged_on: "2026-03-01", published_on: "2026-03-10"}
+          - {notice_id: other, judgment_family: "Extrait de jugement", judgment_nature: "Autre jugement et ordonnance", judgment_text_type: other, judged_on: "2026-03-01", published_on: "2026-03-10"}
+    expect:
+      rows:
+        - {notice_id: liquidation, judgment_role: start, date_issue: null, procedure_type: liquidation}
+        - {notice_id: extension, judgment_role: start, date_issue: null, procedure_type: liquidation}
+        - {notice_id: resolution, judgment_role: restart, date_issue: null, procedure_type: liquidation}
+        - {notice_id: from_sauvegarde, judgment_role: start, date_issue: null, procedure_type: redressement}
+        - {notice_id: plan, judgment_role: end, date_issue: null, procedure_type: redressement}
+        - {notice_id: closure, judgment_role: end, date_issue: missing_judgment_date, procedure_type: unknown}
+        - {notice_id: read_in_text, judgment_role: start, date_issue: judged_after_publication, procedure_type: redressement}
+        - {notice_id: old, judgment_role: unclear_start, date_issue: judged_long_before_publication, procedure_type: liquidation}
+
+  - name: one_failure_can_span_several_judgments
+    description: The incremental path is tested in tests/test_incremental.py.
+    model: int_failures
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('int_bodacc__notices')
+        rows: [{notice_id: any, processed_at: "2026-12-24"}]
+      - input: ref('int_bodacc__judgments')
+        rows:
+          # redressement then liquidation: one failure
+          - {company_key: one, siren: one, notice_id: a1, judged_on: "2026-01-01", judgment_role: start}
+          - {company_key: one, siren: one, notice_id: a2, judged_on: "2026-06-01", judgment_role: start}
+          # closed in between: two failures
+          - {company_key: two, siren: two, notice_id: b1, judged_on: "2025-01-01", judgment_role: start}
+          - {company_key: two, siren: two, notice_id: b2, judged_on: "2025-06-01", judgment_role: end}
+          - {company_key: two, siren: two, notice_id: b3, judged_on: "2026-01-01", judgment_role: start}
+          # the plan failed: a new failure, even if the adoption of the plan was never published
+          - {company_key: plan, siren: plan, notice_id: c1, judged_on: "2025-01-01", judgment_role: start}
+          - {company_key: plan, siren: plan, notice_id: c2, judged_on: "2026-01-01", judgment_role: restart}
+          - {company_key: plan, siren: plan, notice_id: c3, judged_on: "2026-01-01", judgment_role: start}
+          # an unclear liquidation counts only without an open procedure
+          - {company_key: open, siren: open, notice_id: d1, judged_on: "2025-01-01", judgment_role: start}
+          - {company_key: open, siren: open, notice_id: d2, judged_on: "2025-06-01", judgment_role: unclear_start}
+          - {company_key: alone, siren: alone, notice_id: e1, judged_on: "2025-06-01", judgment_role: unclear_start}
+          # an end alone is not a failure; a doubtful date is ignored
+          - {company_key: closed, siren: closed, notice_id: f1, judged_on: "2025-06-01", judgment_role: end}
+          - {company_key: doubt, siren: doubt, notice_id: g1, judged_on: "9202-06-01", judgment_role: start, date_issue: judged_after_publication}
+          # without a SIREN
+          - {company_key: "notice:h1", notice_id: h1, judged_on: "2025-06-01", judgment_role: start}
+          - {company_key: "notice:h2", notice_id: h2, judged_on: "2025-06-01", judgment_role: unclear_start}
+    expect:
+      rows:
+        - {company_key: one, failure_number: 1, notice_id: a1, judged_on: "2026-01-01"}
+        - {company_key: two, failure_number: 1, notice_id: b1, judged_on: "2025-01-01"}
+        - {company_key: two, failure_number: 2, notice_id: b3, judged_on: "2026-01-01"}
+        - {company_key: plan, failure_number: 1, notice_id: c1, judged_on: "2025-01-01"}
+        - {company_key: plan, failure_number: 2, notice_id: c2, judged_on: "2026-01-01"}
+        - {company_key: open, failure_number: 1, notice_id: d1, judged_on: "2025-01-01"}
+        - {company_key: alone, failure_number: 1, notice_id: e1, judged_on: "2025-06-01"}
+        - {company_key: "notice:h1", failure_number: 1, notice_id: h1, judged_on: "2025-06-01"}

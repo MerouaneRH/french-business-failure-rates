@@ -13,6 +13,37 @@ clean-targets: ["target", "dbt_packages"]
 flags:
   send_anonymous_usage_stats: false
 
+vars:
+  first_rate_month: "2014-01-01"  # INSEE publishes the active stock from 2014
+  first_cohort_year: 2008  # BODACC starts in 2008
+  complete_after_days: 47  # 95% of judgments are published within 47 days
+  smallest_published_count: 5
+  full_data: true  # false on the fictitious sample used by the CI
+
+models:
+  business_failures:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+      +contract: {enforced: true}
+    reporting:
+      +schema: reporting
+      +materialized: table
+      +contract: {enforced: true}
+    quality:
+      +schema: quality
+      +materialized: table
+
+snapshots:
+  business_failures:
+    +schema: snapshots
+
 seeds:
   business_failures:
     +schema: reference
@@ -20,4 +51,8 @@ seeds:
     naf_division_sector:
       +column_types: {naf_version: varchar(10), naf_division: varchar(2), sector_code: varchar(5)}
     bdf_published_failures:
+      +column_types: {sector_code: varchar(5)}
+    department:
+      +column_types: {department_code: varchar(3)}
+    sector:
       +column_types: {sector_code: varchar(5)}

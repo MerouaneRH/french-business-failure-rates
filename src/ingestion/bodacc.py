@@ -1,10 +1,12 @@
 """Download BODACC insolvency notices, one publication month at a time.
 
-Names and addresses are not requested. The free text of a judgment may name people: it is read in
-memory to find the type of a catch-all notice, and only that type is written to the landing files.
+Names and addresses are not requested, except the postcode: it is read in memory and only its
+department is written. The free text of a judgment may name people: it is read in memory to find
+the type of a catch-all notice, and only that type is written to the landing files.
 """
 
 import json
+import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -25,6 +27,7 @@ FIELDS = (
     "typeavis",
     "dateparution",
     "numerodepartement",
+    "cp",
     "registre",
     "jugement",
     "parutionavisprecedent",
@@ -34,6 +37,7 @@ SCHEMA = {
     "notice_type": "varchar",
     "published_on": "date",
     "department_code": "varchar",
+    "company_department_code": "varchar",
     "siren": "varchar",
     "siren_issue": "varchar",
     "judgment_family": "varchar",
@@ -96,6 +100,27 @@ def previous_notice_id(value: object) -> str | None:
     return f"{series}{issue}{number}" if series and issue and number else None
 
 
+OVERSEAS_DEPARTMENTS = frozenset(
+    ["971", "972", "973", "974", "975", "976", "977", "978", "984", "986", "987", "988"]
+)
+# Two islands left Guadeloupe in 2007 but kept its postcodes.
+FORMER_GUADELOUPE = {"97133": "977", "97150": "978"}
+
+
+def postcode_department(postcode: str | None) -> str | None:
+    """Return the department of a French postcode, or None when it is missing or foreign."""
+    if not postcode or not re.fullmatch(r"\d{5}", postcode.strip()):
+        return None
+    code = postcode.strip()
+    if code.startswith("20"):  # Corsica: 200 and 201 in the south, 202 and 206 in the north
+        return {"0": "2A", "1": "2A", "2": "2B", "6": "2B"}.get(code[2])
+    if code in FORMER_GUADELOUPE:
+        return FORMER_GUADELOUPE[code]
+    if code[:2] in ("97", "98"):  # 980 is Monaco
+        return code[:3] if code[:3] in OVERSEAS_DEPARTMENTS else None
+    return code[:2] if "01" <= code[:2] <= "95" else None
+
+
 def parse_notice(raw: dict) -> dict:
     judgment = _as_object(raw.get("jugement"))
     siren, issue = resolve_siren(raw.get("registre"))
@@ -106,7 +131,9 @@ def parse_notice(raw: dict) -> dict:
         "id": raw["id"],
         "notice_type": raw.get("typeavis"),
         "published_on": raw["dateparution"],
+        # The first one is the department of the court, which can judge companies of its neighbours.
         "department_code": raw.get("numerodepartement"),
+        "company_department_code": postcode_department(raw.get("cp")),
         "siren": siren,
         "siren_issue": issue,
         "judgment_family": judgment.get("famille"),

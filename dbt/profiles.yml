@@ -4,7 +4,8 @@ business_failures:
   outputs:
     ci:
       type: duckdb
-      path: target/ci.duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/ci.duckdb') }}"
+      schema: staging
       threads: 4
     snowflake:
       type: snowflake
@@ -15,5 +16,5 @@ business_failures:
       role: TRANSFORMER
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
       database: "{{ env_var('SNOWFLAKE_DATABASE') }}"
-      schema: ANALYTICS
+      schema: STAGING
       threads: 4

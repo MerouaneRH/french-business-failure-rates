@@ -1,0 +1,13 @@
+sector_code,sector_name
+AZ,"Agriculture, sylviculture et pêche"
+BE,Industrie
+FZ,Construction
+G,Commerce et réparation automobile
+H,Transports et entreposage
+I,Hébergement et restauration
+JZ,Information et communication
+KZ,Activités financières et d'assurance
+LZ,Activités immobilières
+MN,Conseils et services aux entreprises
+PS,"Enseignement, santé, action sociale et services aux ménages"
+OTHER,Autre ou inconnu

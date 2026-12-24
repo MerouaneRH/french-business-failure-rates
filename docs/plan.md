@@ -18,18 +18,18 @@ the exact total announced by the API, without duplicates.
 | Economically active units, INSEE 2024 | 6.0 million | denominator of the rates |
 | Openings without a usable SIREN | 12.4% in 2008, 5.7% in 2026 | rejected with a reason; a raw trend would mix failures and better identification |
 | Corrections and cancellations linked to their notice | 11,526 of 11,972 and 2,212 of 2,300 | applied to the original notice, the others are rejected |
-| Department against postcode | 1,185 of 1,197 equal | BODACC gives the department at the notice date |
+| Department against postcode | 2% of notices differ, but 45% in Belfort | BODACC gives the department of the court: the one of the company comes from its postcode |
 | Failed companies active on the judgment date | 57,034 of 61,238 (50,436 today) | join on the judgment date, not on today's state |
 
 ### Reconciliation with Banque de France
 
-`uv run python scripts/count_failures.py` reproduces these figures from the landing files.
+`REPORTING.MART_BDF_RECONCILIATION` gives the first line after each run. The others were measured on the same rules.
 
 | Period | Published | Identified companies | Gap | With notices without a SIREN | Gap |
 |---|---|---|---|---|---|
-| Nov 2025 to Oct 2026 | 71,153 | 66,859 | -6.0% | 71,620 | +0.7% |
-| Nov 2024 to Oct 2025 | 68,083 | 64,400 | -5.4% | 68,943 | +1.3% |
-| Yearly mean 2010 to 2019 | 59,342 | 54,188 | -8.7% | 59,489 | +0.2% |
+| Nov 2025 to Oct 2026 | 71,153 | 66,856 | -6.0% | 71,618 | +0.7% |
+| Nov 2024 to Oct 2025 | 68,083 | 64,397 | -5.4% | 68,940 | +1.3% |
+| Yearly mean 2010 to 2019 | 59,342 | 54,174 | -8.7% | 59,467 | +0.2% |
 
 The published rates use identified companies only, because a sector needs a SIREN. They are therefore
 too low by about 6%, and more in construction, where craftsmen are often published without a SIREN.
@@ -39,6 +39,12 @@ Two earlier counts were wrong. The first gave -0.6%: a filter on the word *ouver
 of claims, and hid missing openings. The second, without those lists, gave -8.7%: openings published
 under a catch-all label were missing. A small total gap is no proof of quality; it was the checks by
 year and by department that revealed both errors.
+
+A third error passed every check on totals. The department was first read as the one of the company,
+because 99% of a sample matched its postcode. The first map gave Belfort the highest rate of France
+(2.27%) and its neighbour Doubs one of the lowest (0.67%): the court of Belfort also judges companies
+of Doubs. With the postcode of the company, the rates are 1.13% and 0.94%. Only the department of the
+postcode is stored.
 
 Agriculture is out of scope for the rates: INSEE publishes no active stock for it. Its failures are
 found (1,582 against 1,812 published) and stay in the reconciliation.
@@ -80,11 +86,14 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 
 - `fct_failure`: one row per company and failure episode, not per notice.
 - `mart_failure_rate`: sector, department and month; 12-month rate and coverage.
-- `mart_cohort_failure`: share of companies created in a year that failed within N months.
-- `mart_bdf_reconciliation`: gap with Banque de France by sector, with and without agriculture.
+- `mart_cohort_failure`: share of companies created in a year that failed within N months, by legal
+  form.
+- `mart_bdf_reconciliation`: gap with Banque de France by sector and in total.
 - `dim_company` (SCD2), `dim_sector`, `dim_department`, `dim_date`.
-- `rejected_notices`: missing SIREN, unknown SIREN, judgment after the repaired publication
-  date, duplicate.
+- `rejected_notices`: missing or unknown SIREN, doubtful judgment date, correction of an unknown
+  notice.
+- `quality_report`: about twenty measures added at each run.
+- `snap_companies`: what SIRENE said in each monthly file (dbt snapshot).
 
 The star schema (`fct_failure` and the dimensions) lives in the `MARTS` schema and holds SIRENs. The
 aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role can read.
@@ -96,6 +105,8 @@ aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role ca
 | INSEE active stock as denominator | dormant units would hide the real rates | SIRENE active units |
 | Age read through creation cohorts | INSEE publishes no age | rate by age on SIRENE |
 | Notices merged on notice id, by publication date | a late judgment still arrives with a recent notice | filter on judgment date |
+| A notice that leaves its file is marked as withdrawn, and a company left without failure gets a row numbered 0 | delete and insert only sees the companies of the new batch: a cancelled failure would stay forever | deleting rows in a hook, outside the main statement |
+| Company dimension limited to companies with a notice | 1.1 million companies instead of 30 million, and less personal data | the whole register |
 | Failures rebuilt for every company touched by a new notice (delete and insert by SIREN) | one failure spans several notices, and a cancelled notice must remove its failure | merge on notice id, which would count a redressement and its liquidation twice |
 | SCD2 started from the INSEE history, then extended by our dated SIRENE files | past judgments need a version valid on their date; our files alone start in December 2026 | our files only, or today's state |
 | Sector mapping keyed by NAF version | SIRENE moves to NAF 2025 on 2027-01-05, Banque de France still publishes in NAF Rev. 2 | one mapping without a version |

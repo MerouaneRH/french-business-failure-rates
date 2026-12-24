@@ -1,0 +1,20 @@
+version: 2
+
+snapshots:
+  - name: snap_companies
+    relation: ref('int_companies')
+    description: >
+      What SIRENE said in each monthly file (SCD2 built by dbt). INSEE does not publish past values
+      of the diffusion status, the headcount or the NAF 2025 code: only our dated files keep them.
+    config:
+      unique_key: siren
+      strategy: check
+      check_cols:
+        - diffusion_status
+        - administrative_status
+        - legal_category
+        - headcount_band
+        - activity_code
+        - activity_nomenclature
+        - activity_code_naf25
+      updated_at: stock_date  # a version starts on the date of the file, not on the day dbt runs

@@ -1,0 +1,85 @@
+version: 2
+
+models:
+  - name: mart_failure_rate
+    description: >
+      Failures over 12 months for 100 economically active companies, by month, sector and
+      department. Only identified companies are counted, so rates are about 6% too low, and more in
+      construction. 'ALL' covers the sectors and departments in scope.
+    columns:
+      - name: month_end
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: sector_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: department_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: active_companies
+        description: INSEE stock of the year of the month.
+        data_type: integer
+      - name: failures_12m
+        description: Empty between 1 and 4. This is a reliability rule, not a protection of secrecy.
+        data_type: integer
+      - name: failure_rate_pct
+        data_type: double
+        data_tests:
+          - between:
+              arguments: {low: 0, high: 100}
+      - {name: is_small_count, data_type: boolean}
+      - name: is_provisional
+        description: True when some judgments of the last month may not be published yet.
+        data_type: boolean
+      - {name: stock_year, data_type: integer}
+      - name: is_stock_carried_forward
+        description: True after the last year published by INSEE.
+        data_type: boolean
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [month_end, sector_code, department_code]}
+
+  - name: mart_cohort_failure
+    description: >
+      Share of the companies created in a year that failed within N months. Companies that never
+      traded stay in the denominator.
+    columns:
+      - name: creation_year
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: legal_form
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: months_since_creation
+        data_type: integer
+        constraints: [{type: not_null}]
+      - {name: companies, data_type: integer}
+      - {name: failed_companies, data_type: integer}
+      - name: failed_share_pct
+        data_type: double
+        data_tests:
+          - between:
+              arguments: {low: 0, high: 100}
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [creation_year, legal_form, months_since_creation]}
+
+  - name: mart_bdf_reconciliation
+    description: Our count against the figures of Banque de France. Both gaps must be read together.
+    columns:
+      - name: period_end
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: sector_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - {name: published_failures, data_type: integer}
+      - {name: identified_failures, data_type: integer}
+      - {name: identified_gap_pct, data_type: double}
+      - name: all_failures
+        description: Adds the notices without a SIREN. Total only, since they have no sector.
+        data_type: integer
+      - {name: all_gap_pct, data_type: double}
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [period_end, sector_code]}
