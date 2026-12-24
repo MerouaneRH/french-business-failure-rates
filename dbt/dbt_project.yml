@@ -32,10 +32,9 @@ models:
       +schema: marts
       +materialized: table
       +contract: {enforced: true}
-    reporting:
+    reporting:  # copies of contracted tables, see models/reporting/_reporting.yml
       +schema: reporting
       +materialized: table
-      +contract: {enforced: true}
     quality:
       +schema: quality
       +materialized: table

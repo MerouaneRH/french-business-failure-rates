@@ -28,7 +28,7 @@ TABLES = {
     "intermediate.int_failures": "* exclude (last_batch_number)",
     "marts.fct_failure": "*",
     "quality.rejected_notices": "*",
-    "reporting.mart_failure_rate": "*",
+    "reporting.failure_rate": "*",
 }
 A, B, C, D, E, F, G, H, M, J, K, L = (fictitious_siren(n) for n in range(90000, 90012))
 COMPANIES = (A, B, C, D, E, F, G, H, M, J, K, L)

@@ -57,8 +57,8 @@ class FakeSnowflake:
             assert "startswith(source_file, %s)" in statement
             chosen = [rows for name, (_, rows) in self.known.items() if name.startswith(values[0])]
             self.answer = [(sum(chosen),)]
-        elif statement.startswith("select source_file, sha256"):
-            self.answer = [(name, digest) for name, (digest, _) in self.known.items()]
+        elif statement.startswith("select source_file, sha256, row_count"):
+            self.answer = [(name, *known) for name, known in self.known.items()]
         elif statement.startswith("put"):
             self._put(statement)
         elif statement.startswith("delete from RAW.DEMO where _source_file in"):
@@ -170,6 +170,21 @@ def test_only_the_changed_file_is_replaced(loaded, landing, rows):
     assert rows_by_file(loaded) == {A: 2, B: rows}
     assert loaded.verbs.count("put") == 1
     assert load_source(loaded, SOURCE, landing).files == 0
+
+
+@pytest.mark.parametrize(("rows", "accepted"), [(3000, True), (2900, True), (2700, False)])
+def test_a_file_that_lost_many_rows_is_refused(landing, rows, accepted):
+    snowflake = FakeSnowflake()
+    write_file(landing, B, 3000)
+    load_source(snowflake, SOURCE, landing)
+    write_file(landing, B, rows, "'new' as id, i::integer as total")
+
+    if accepted:
+        assert load_source(snowflake, SOURCE, landing).rows == rows
+    else:
+        with pytest.raises(RejectedLoadError, match="2700 rows instead of 3000"):
+            load_source(snowflake, SOURCE, landing)
+        assert rows_by_file(snowflake)[B] == 3000
 
 
 def test_new_content_with_the_same_row_count_is_replaced(loaded, landing):

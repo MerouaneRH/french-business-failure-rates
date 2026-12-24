@@ -5,6 +5,7 @@ python -m ingestion sirene
 python -m ingestion insee
 python -m ingestion published
 python -m ingestion load insee published bodacc sirene
+python -m ingestion update
 """
 
 import argparse
@@ -18,6 +19,7 @@ from ingestion.insee import fetch_stock, land_active_stock
 from ingestion.load import SOURCES, load_source
 from ingestion.published import ingest_published
 from ingestion.sirene import find_resources, ingest_stock
+from ingestion.update import update
 from ingestion.warehouse import connect
 
 
@@ -46,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("published", help="download the failures published by Banque de France")
     loading = commands.add_parser("load", help="load the landing files into Snowflake")
     loading.add_argument("sources", nargs="+", choices=sorted({source.name for source in SOURCES}))
+    commands.add_parser("update", help="download what is new and load it, for the scheduled run")
     parser.add_argument("--data", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
     landing, archive = args.data / "landing", args.data / "archive"
@@ -54,7 +57,9 @@ def main(argv: list[str] | None = None) -> None:
         load(args.sources, landing)
         return
     with httpx.Client(timeout=httpx.Timeout(30, read=180), follow_redirects=True) as client:
-        if args.command == "bodacc":
+        if args.command == "update":
+            update(client, landing, archive, date.today())
+        elif args.command == "bodacc":
             for start, end in months(args.first, args.last):
                 if args.only_missing and landing_file(start, landing).exists():
                     continue

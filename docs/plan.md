@@ -24,7 +24,7 @@ the exact total announced by the API, without duplicates.
 ### Reconciliation with Banque de France
 
 INSEE distributes the failures counted by Banque de France, by sector for France and for each
-department. `REPORTING.MART_BDF_RECONCILIATION` compares them with ours at each run.
+department. `REPORTING.BDF_RECONCILIATION` compares them with ours at each run.
 
 | 12 months to | Published | Companies with a SIREN | Gap | Counted in the rates | Gap |
 |---|---|---|---|---|---|
@@ -112,7 +112,8 @@ with each other.
   can be rebuilt by replaying the dates in order.
 
 The star schema (`fct_failure` and the dimensions) lives in the `MARTS` schema and holds SIRENs. The
-aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role can read.
+aggregates (`mart_*`) are built there too, and tested. Only then does dbt copy them to `REPORTING`, the
+only schema that the dashboard role can read: a wrong table never replaces the former one.
 
 ## Decisions
 
@@ -143,8 +144,9 @@ show what was known on a given day.
 ## Personal data
 
 **Never stored.** Names and streets are not requested from BODACC. The postcode and the text of a
-judgment are read in memory: only the department and the type of the judgment are written. The SIRENE files published by INSEE do contain names: only the useful columns
-are kept, and the published file is deleted as soon as it is loaded, even when the load fails.
+judgment are read in memory: only the department and the type of the judgment are written. The
+SIRENE files published by INSEE do contain names: only the useful columns are kept, and the
+published file is deleted as soon as it is loaded, even when the load fails.
 
 **What remains.** A SIREN can lead back to a person when the company is a sole trader. The landing
 files link 178,871 sole traders to 480,866 notices, and 14,206 of them asked INSEE to limit the
@@ -165,17 +167,45 @@ The exact legal obligations have not been checked with a specialist.
 ## Accepted risks in Snowflake
 
 - **A leaked LOADER key can read and delete RAW and the stage.** BODACC and INSEE can be downloaded
-  again. A past SIRENE file cannot, so each one is also kept outside Snowflake.
+  again. A past SIRENE file cannot. The one of 2026-12-01 is also kept outside Snowflake; the next ones
+  only if `python -m ingestion sirene` is run elsewhere while they are online.
 - **The spending limit covers warehouses only**, not serverless or AI features. The project uses none
   of them, and AI features stay off on a trial account without a payment card.
 - **Snowflake does not know what a SIREN is.** A model written to `REPORTING` by mistake would be
-  readable at once, so `scripts/check_access.py` refuses any SIREN column there.
+  readable, so a dbt test refuses any SIREN column before the copy, and `scripts/check_access.py`
+  checks `REPORTING` itself.
 
-## Before the scheduled runs
+## Scheduled runs
 
-The disk of a GitHub Actions runner is erased after each run. "Unchanged" files, skipped months and
-the dated SIRENE series only work with durable storage, so phase 4 keeps the landing files in a
-Snowflake stage.
+`.github/workflows/pipeline.yml` runs every Monday. It reads the last three months of BODACC again,
+because notices can still be added there, the published failures and the INSEE stock, and the SIRENE
+files only when their date is new. BODACC is required; without another source the run goes on and
+shows a warning. A file that lost more than 5% of its rows is refused. Then dbt checks the freshness
+of the sources, builds, tests, and writes a report in the summary of the run. After a merge that
+changes dbt, the CI runs, then the models are rebuilt from scratch so that the tables follow the
+code.
+
+| Choice | Reason | Rejected alternative |
+|---|---|---|
+| Two jobs, each with its own key | the job that downloads files cannot read the models, and a failed load stops the build | one job with both keys |
+| Key pairs in GitHub secrets | chosen by the owner; the usual practice | OpenID Connect, which stores no secret and is the next step |
+| Pull requests run on DuckDB only | no secret in a pull request, no Snowflake cost | a Snowflake schema per pull request |
+| Weekly run | sector limits are reviewed monthly; one run costs a few minutes of an X-Small warehouse | daily run |
+
+### Life of the keys
+
+- **Replace a key** without interruption: register the new public key as `RSA_PUBLIC_KEY_2`, change the
+  GitHub secrets, then remove the former one with `alter user LOADER_SVC unset RSA_PUBLIC_KEY`.
+- **Suspected leak**: `alter user LOADER_SVC set disabled = true`, then replace the key.
+- **Who can use them**: anyone who can write to the repository, since a changed workflow can read the
+  secrets. The GitHub account needs two-factor authentication.
+- **End of the Snowflake trial**, about 30 days after 2026-12-24: disable the workflow, delete the five
+  GitHub secrets and the local keys.
+- **Before the repository becomes public**: delete the former runs, because their logs become public
+  and a database error can quote a value.
+
+The disk of a GitHub Actions runner is erased after each run. The landing files are kept in a Snowflake
+stage, and `RAW.LOADED_FILES` tells which ones are already loaded.
 
 SHA-1 is the checksum published by data.gouv.fr. It detects a cut or damaged file, not a compromised
 source.

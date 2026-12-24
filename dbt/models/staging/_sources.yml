@@ -25,6 +25,14 @@ sources:
                     values: [annonce, rectificatif, annulation]
       - name: sirene_legal_units
         description: Company register, one row per company and per monthly file.
+        config:
+          loaded_at_query: >
+            select max(cast(split_part(split_part(source_file, 'stock_date=', 2), '/', 1) as timestamp))
+            from {{ this.schema }}.loaded_files
+            where source_file like 'sirene/legal_units/%'
+          freshness:
+            warn_after: {count: 45, period: day}
+            error_after: {count: 75, period: day}
       - name: sirene_legal_unit_history
         description: Past values of each company, published again in full every month.
       - name: insee_active_legal_units
@@ -33,6 +41,11 @@ sources:
         description: >
           Failures published by Banque de France and distributed by INSEE (series
           DEFAILLANCES-ENTREPRISES): 12-month totals for France by sector and for each department.
+        config:
+          loaded_at_query: "select cast(max(period_end) as timestamp) from {{ this }}"
+          freshness:  # published about three months after the period
+            warn_after: {count: 150, period: day}
+            error_after: {count: 240, period: day}
       - name: load_log
         description: One row per table each time the loader runs, even when nothing changed.
         config:

@@ -41,3 +41,5 @@ After cloning, enable the local hooks with `git config core.hooksPath .githooks`
 4. Check the rights: `SNOWFLAKE_ACCOUNT=<account> uv run python scripts/check_access.py`.
 5. Load the landing files: `SNOWFLAKE_ACCOUNT=<account> uv run python -m ingestion load insee published bodacc sirene`.
 6. Build the models: `SNOWFLAKE_ACCOUNT=<account> scripts/dbt_snowflake.sh build`.
+7. Automate: `SNOWFLAKE_ACCOUNT=<account> scripts/set_github_secrets.sh` copies the keys to the GitHub
+   secrets. The `pipeline` workflow then runs every Monday, or on demand from the Actions tab.
