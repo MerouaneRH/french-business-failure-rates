@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: int_bodacc__notices
+    description: >
+      Every notice ever loaded, by landing file. A notice that left its file is kept as withdrawn.
+    columns:
+      - name: notice_version_key
+        data_tests: [not_null, unique]
+
+  - name: int_bodacc__linked_notices
+    description: Every notice with the first notice of its chain of corrections and cancellations.
+    data_tests:
+      - same_row_count:
+          arguments: {other: ref('int_bodacc__notices')}
+
+  - name: int_bodacc__effective_notices
+    description: What each notice says today, once corrections and cancellations are applied.
+    columns:
+      - name: notice_id
+        data_tests: [not_null, unique]
+
+  - name: int_bodacc__judgments
+    description: Judgments that start, restart or end a failure, with the reason of a doubtful date.
+    columns:
+      - name: judgment_role
+        data_tests:
+          - accepted_values:
+              arguments: {values: [start, restart, unclear_start, end]}
+
+  - name: int_failures
+    description: >
+      One row per company and failure, with or without a SIREN. Number 0 marks a company that has no
+      failure any more.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [company_key, failure_number]}
+
+  - name: int_companies
+    description: Latest state of the companies named in at least one notice.
+    columns:
+      - name: siren
+        data_tests: [not_null, unique]
+
+  - name: int_months
+    description: Complete calendar months, and whether some judgments may still be missing.
+  - name: int_active_stock
+    description: Denominator of the rates.
+  - name: int_counted_failures
+    description: >
+      Failures used by the rates. Holds the notices without a SIREN, except in Alsace-Moselle where
+      they can be private individuals.

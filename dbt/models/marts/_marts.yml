@@ -1,0 +1,153 @@
+version: 2
+
+models:
+  - name: fct_failure
+    description: >
+      One row per failure of an identified company: a redressement or a liquidation, with everything
+      that follows until the procedure is closed or a plan is adopted. Holds SIRENs, never published.
+    columns:
+      - name: failure_id
+        description: Identifier of the notice that opened the failure.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: siren
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: failure_number
+        description: 1 for the first failure of the company.
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: company_version_key
+        description: State of the company on the day of the judgment.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_company'), field: company_version_key}
+      - name: sector_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_sector'), field: sector_code}
+      - name: sector_source
+        description: Sector of the judgment date, or of the last NAF Rev. 2 code of the company.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments: {values: [judgment_date, last_known, unknown]}
+      - name: department_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_department'), field: department_code}
+      - name: department_source
+        description: >
+          'company' when the postcode of the company was published, else the department of the court.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments: {values: [company, court]}
+      - name: judged_on
+        data_type: date
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
+      - name: published_on
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: procedure_type
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments: {values: [liquidation, redressement, unknown]}
+      - name: is_plan_failure
+        description: True when a continuation plan was cancelled.
+        data_type: boolean
+      - name: age_in_months
+        description: Full months. Empty when the creation date is unknown or later than the judgment.
+        data_type: integer
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [siren, failure_number]}
+
+  - name: dim_company
+    description: >
+      SCD2 from the INSEE history, limited to companies with at least one notice. The dates say when
+      a value was valid, not when it became known.
+    columns:
+      - name: company_version_key
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - {name: siren, data_type: varchar}
+      - name: valid_from
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: Last day included; 9999-12-31 for the current version.
+        data_type: date
+        constraints: [{type: not_null}]
+      - {name: is_current, data_type: boolean}
+      - {name: administrative_status, data_type: varchar}
+      - {name: legal_category, data_type: varchar}
+      - name: legal_form
+        description: >
+          'other_registered' is mostly property companies (SCI), which rarely fail.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [sole_trader, commercial_company, other_registered, other, unknown]
+      - {name: activity_code, data_type: varchar}
+      - {name: activity_nomenclature, data_type: varchar}
+      - name: sector_code
+        description: Empty when the activity code is older than NAF Rev. 2.
+        data_type: varchar
+      - {name: created_on, data_type: date}
+    data_tests:
+      - no_overlap_or_gap:
+          arguments: {key: siren, valid_from: valid_from, valid_to: valid_to}
+
+  - name: dim_sector
+    description: Sectors used by Banque de France, groups of NAF Rev. 2 divisions.
+    columns:
+      - name: sector_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: sector_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: has_rate
+        description: False when INSEE publishes no active stock for the sector.
+        data_type: boolean
+
+  - name: dim_department
+    description: Departments and overseas territories, from geo.api.gouv.fr.
+    columns:
+      - name: department_code
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: department_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - {name: region_name, data_type: varchar}
+      - {name: has_rate, data_type: boolean}
+
+  - name: dim_date
+    description: One row per day.
+    columns:
+      - name: date_day
+        data_type: date
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - {name: year_number, data_type: integer}
+      - {name: month_number, data_type: integer}
+      - {name: month_start, data_type: date}
+      - {name: month_end, data_type: date}
+      - {name: is_month_end, data_type: boolean}

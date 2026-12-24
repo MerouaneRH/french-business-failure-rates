@@ -27,11 +27,15 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run sqlfluff lint dbt/tests snowflake
+      - run: uv run sqlfluff lint dbt/models dbt/tests snowflake
       - run: uv run pytest
+      - name: Fictitious companies in a local DuckDB file
+        run: |
+          uv run python scripts/sample_landing.py --landing dbt/target/sample_landing
+          uv run python scripts/build_local_raw.py --landing dbt/target/sample_landing --database dbt/target/ci.duckdb
       - name: dbt build on DuckDB, no Snowflake needed
         working-directory: dbt
-        run: uv run dbt build --profiles-dir .
+        run: "uv run dbt build --profiles-dir . --vars '{full_data: false}'"
 
   repository:
     runs-on: ubuntu-latest

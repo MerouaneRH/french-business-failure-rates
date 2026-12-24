@@ -1,0 +1,43 @@
+version: 2
+
+unit_tests:
+  - name: judgment_dates_and_accents_are_repaired
+    description: Every way of writing a date found in BODACC, and one that cannot be read.
+    model: stg_bodacc__notices
+    given:
+      - input: source('raw', 'bodacc_notices')
+        format: sql
+        rows: |
+          select
+              id,
+              'annonce' as notice_type,
+              cast(null as varchar) as previous_notice_id,
+              cast(null as varchar) as siren,
+              cast(null as varchar) as siren_issue,
+              cast(null as varchar) as company_department_code,
+              '985' as department_code,
+              cast(null as varchar) as judgment_text_type,
+              cast('2012-03-20' as date) as published_on,
+              'Jugement d''ouverture' as judgment_family,
+              'procÃ©dure' as judgment_nature,
+              judgment_date,
+              'file' as _source_file,
+              cast('2026-01-01' as timestamp) as _loaded_at
+          from (
+              select 'iso' as id, '2012-03-05' as judgment_date
+              union all select 'text', '5 mars 2012'
+              union all select 'first', '1er août 2012'
+              union all select 'spaces', ' 12' || chr(160) || 'décembre  2012 '
+              union all select 'capital', '5 Février 2012'
+              union all select 'unreadable', '31 février 2012'
+              union all select 'empty', null
+          ) as cases
+    expect:
+      rows:
+        - {notice_id: iso, judged_on: "2012-03-05", has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:iso"}
+        - {notice_id: text, judged_on: "2012-03-05", has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:text"}
+        - {notice_id: first, judged_on: "2012-08-01", has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:first"}
+        - {notice_id: spaces, judged_on: "2012-12-12", has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:spaces"}
+        - {notice_id: capital, judged_on: "2012-02-05", has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:capital"}
+        - {notice_id: unreadable, judged_on: null, has_judgment_date: true, judgment_nature: procédure, court_department_code: "976", company_key: "notice:unreadable"}
+        - {notice_id: empty, judged_on: null, has_judgment_date: false, judgment_nature: procédure, court_department_code: "976", company_key: "notice:empty"}

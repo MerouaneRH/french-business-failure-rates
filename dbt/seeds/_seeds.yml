@@ -25,16 +25,14 @@ seeds:
       - name: in_scope
         data_tests: [not_null]
 
-  - name: bdf_published_failures
-    description: >
-      Twelve-month failures published by Banque de France, used as an external control total.
-      Source: https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10
+  - name: sector
+    description: Names of the sectors published by Banque de France.
     columns:
-      - name: period_end
-        data_tests: [not_null]
       - name: sector_code
-        data_tests: [not_null]
-      - name: failures_12m
-        data_tests: [not_null]
-      - name: published_on
-        data_tests: [not_null]
+        data_tests: [not_null, unique]
+
+  - name: department
+    description: Departments and overseas territories, from geo.api.gouv.fr on 2026-12-24.
+    columns:
+      - name: department_code
+        data_tests: [not_null, unique]

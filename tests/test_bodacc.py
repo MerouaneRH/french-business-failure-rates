@@ -12,6 +12,7 @@ from ingestion.bodacc import (
     ingest_month,
     months,
     parse_notice,
+    postcode_department,
 )
 
 START, END = date(2026, 10, 1), date(2026, 11, 1)
@@ -23,6 +24,7 @@ def raw_notice(number=1, **changes):
         "typeavis": "annonce",
         "dateparution": "2026-10-15",
         "numerodepartement": "75",
+        "cp": "92100",
         "registre": ["732829320", "732 829 320"],
         "jugement": json.dumps(
             {
@@ -120,11 +122,41 @@ def test_correction_points_to_the_original_notice():
     assert notice["previous_notice_id"] == "A202502254921"
 
 
+@pytest.mark.parametrize(
+    ("postcode", "department"),
+    [
+        ("25200", "25"),
+        ("01000", "01"),
+        ("20000", "2A"),
+        ("20137", "2A"),
+        ("20200", "2B"),
+        ("20600", "2B"),
+        ("97400", "974"),
+        ("97150", "978"),
+        ("97133", "977"),
+        ("98000", None),
+        ("99123", None),
+        ("00100", None),
+        ("L-1234", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_department_of_a_postcode(postcode, department):
+    assert postcode_department(postcode) == department
+
+
+def test_only_the_department_of_the_postcode_is_kept():
+    notice = parse_notice(raw_notice(cp="25200", numerodepartement="90"))
+    assert (notice["department_code"], notice["company_department_code"]) == ("90", "25")
+    assert "25200" not in json.dumps(notice)
+
+
 def test_personal_fields_are_never_requested():
     client = client_for([raw_notice()])
     fetch_month(client, START, END)
     selected = client.calls[-1].url.params["select"].split(",")
-    assert not {"commercant", "listepersonnes", "ville", "cp", "tribunal"} & set(selected)
+    assert not {"commercant", "listepersonnes", "ville", "tribunal"} & set(selected)
 
 
 def test_truncated_export_is_refused():

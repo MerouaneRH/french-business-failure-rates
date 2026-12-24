@@ -4,7 +4,7 @@ In which sectors, departments and creation cohorts do French companies fail most
 This project turns public insolvency notices into failure **rates**, checked against the totals
 published by Banque de France.
 
-Status: repository and CI in place, ingestion in progress. See [docs/plan.md](docs/plan.md).
+Status: ingestion, Snowflake and dbt models in place; dashboard to come. See [docs/plan.md](docs/plan.md).
 
 ## Sources
 
@@ -13,7 +13,7 @@ Status: repository and CI in place, ingestion in progress. See [docs/plan.md](do
 | [BODACC](https://www.data.gouv.fr/datasets/bodacc) | insolvency notices since 2008 | `fr-lo` |
 | [SIRENE](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret) | company register and history | `lov2` |
 | [INSEE SIDE](https://www.insee.fr/fr/statistiques/9027472) | economically active legal units, 2014-2024 | Licence Ouverte 2.0 |
-| [Banque de France](https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10) | published failures, used as a control total | cited figures |
+| [Banque de France, through INSEE](https://bdm.insee.fr/series/sdmx/data/DEFAILLANCES-ENTREPRISES) | published failures by sector and department, used as a control | not checked yet |
 
 No raw data and no personal data are stored in this repository.
 
@@ -22,7 +22,10 @@ No raw data and no personal data are stored in this repository.
 ```bash
 uv sync
 uv run pytest
-(cd dbt && uv run dbt build --profiles-dir .)
+# dbt runs on fictitious companies, without Snowflake
+uv run python scripts/sample_landing.py --landing dbt/target/sample_landing
+uv run python scripts/build_local_raw.py --landing dbt/target/sample_landing --database dbt/target/ci.duckdb
+(cd dbt && uv run dbt build --profiles-dir . --vars '{full_data: false}')
 python3 scripts/check_repo.py
 ```
 
@@ -36,4 +39,5 @@ After cloning, enable the local hooks with `git config core.hooksPath .githooks`
 2. Run `scripts/create_service_keys.sh` on a Mac. It prints the SQL that registers the public keys.
 3. Run that SQL in Snowsight. The private keys stay in `~/.snowflake-keys`, outside the repository.
 4. Check the rights: `SNOWFLAKE_ACCOUNT=<account> uv run python scripts/check_access.py`.
-5. Load the landing files: `SNOWFLAKE_ACCOUNT=<account> uv run python -m ingestion load insee bodacc sirene`.
+5. Load the landing files: `SNOWFLAKE_ACCOUNT=<account> uv run python -m ingestion load insee published bodacc sirene`.
+6. Build the models: `SNOWFLAKE_ACCOUNT=<account> scripts/dbt_snowflake.sh build`.

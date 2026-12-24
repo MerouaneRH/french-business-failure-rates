@@ -14,6 +14,7 @@ from pathlib import Path
 import duckdb
 
 from ingestion.bodacc import SCHEMA as BODACC_SCHEMA
+from ingestion.published import SCHEMA as PUBLISHED_SCHEMA
 
 STAGE = "RAW.LANDING"
 UPLOAD_THREADS = 8
@@ -72,6 +73,12 @@ SOURCES = (
             "confidentiality_status": "varchar",
             "observation_status": "varchar",
         },
+    ),
+    Source(
+        name="published",
+        table="RAW.BDF_PUBLISHED_FAILURES",
+        folder="bdf/published_failures",
+        columns=PUBLISHED_SCHEMA,
     ),
     Source(name="bodacc", table="RAW.BODACC_NOTICES", folder="bodacc", columns=BODACC_SCHEMA),
     Source(
