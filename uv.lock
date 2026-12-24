@@ -436,6 +436,7 @@ default-groups = ["dbt", "dev"]
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "snowflake-connector-python" },
 ]
 
 [package.dev-dependencies]
@@ -454,6 +455,7 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "snowflake-connector-python", specifier = ">=5.4.0,<6" },
 ]
 
 [package.metadata.requires-dev]

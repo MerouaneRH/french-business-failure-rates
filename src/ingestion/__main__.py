@@ -3,6 +3,7 @@
 python -m ingestion bodacc --from 2026-10 --to 2026-12
 python -m ingestion sirene
 python -m ingestion insee
+python -m ingestion load insee bodacc sirene
 """
 
 import argparse
@@ -13,11 +14,22 @@ import httpx
 
 from ingestion.bodacc import ingest_month, landing_file, months
 from ingestion.insee import fetch_stock, land_active_stock
+from ingestion.load import SOURCES, load_source
 from ingestion.sirene import find_resources, ingest_stock
+from ingestion.warehouse import connect
 
 
 def month(value: str) -> date:
     return datetime.strptime(value, "%Y-%m").date()  # noqa: DTZ007
+
+
+def load(names: list[str], landing: Path) -> None:
+    with connect("LOADER_SVC") as connection:
+        for source in SOURCES:
+            if source.name in names:
+                result = load_source(connection, source, landing)
+                state = f"{result.files} files, {result.rows} rows" if result.files else "unchanged"
+                print(f"{result.table}: {state}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -29,10 +41,15 @@ def main(argv: list[str] | None = None) -> None:
     bodacc.add_argument("--only-missing", action="store_true", help="skip months already landed")
     commands.add_parser("sirene", help="download the current company register and its history")
     commands.add_parser("insee", help="download the stock of active legal units")
+    loading = commands.add_parser("load", help="load the landing files into Snowflake")
+    loading.add_argument("sources", nargs="+", choices=sorted({source.name for source in SOURCES}))
     parser.add_argument("--data", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
     landing, archive = args.data / "landing", args.data / "archive"
 
+    if args.command == "load":
+        load(args.sources, landing)
+        return
     with httpx.Client(timeout=httpx.Timeout(30, read=180), follow_redirects=True) as client:
         if args.command == "bodacc":
             for start, end in months(args.first, args.last):

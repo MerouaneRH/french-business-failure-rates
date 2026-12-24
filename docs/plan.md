@@ -86,6 +86,9 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 - `rejected_notices`: missing SIREN, unknown SIREN, judgment after the repaired publication
   date, duplicate.
 
+The star schema (`fct_failure` and the dimensions) lives in the `MARTS` schema and holds SIRENs. The
+aggregates (`mart_*`) live in `REPORTING`, the only schema the dashboard role can read.
+
 ## Decisions
 
 | Choice | Reason | Rejected alternative |
@@ -97,6 +100,11 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 | SCD2 started from the INSEE history, then extended by our dated SIRENE files | past judgments need a version valid on their date; our files alone start in December 2026 | our files only, or today's state |
 | Sector mapping keyed by NAF version | SIRENE moves to NAF 2025 on 2027-01-05, Banque de France still publishes in NAF Rev. 2 | one mapping without a version |
 | GitHub Actions | one scheduled flow; Snowflake trials block outbound calls | Airflow |
+| Three roles (LOADER, TRANSFORMER, REPORTER), one service user per program | a leaked ingestion key opens RAW but not the models, and dbt cannot change the raw data | one role with every right |
+| Landing file as the unit of replacement: delete its rows and copy them again in one transaction | a load can be run again after any failure, and a wrong row count cancels it | append and remove duplicates later |
+| One lock row updated first in every load | two loads at once would both see a new file as missing and copy it twice | relying on the scheduler alone |
+| Columns of the RAW table compared with the expected ones before each load | COPY ignores a column that the table lacks, and the row count still matches | trusting the row count |
+| SIRENE files written with row groups of 8 million rows | Snowflake read the whole file once per row group: 61.6 GB scanned for a 249 MB file, and the history hit the 30-minute limit | default row groups; a larger warehouse |
 | SQL in Snowflake | the largest table has 72.7 million rows | PySpark, reviewed after phase 5 |
 
 The INSEE history says when a value was valid, not when it became known. Only our own dated files
@@ -117,7 +125,19 @@ diffusion of their data. Therefore:
 - published results are aggregates, with small cells hidden;
 - the diffusion status used is the most recent one.
 
+The Snowflake account runs in AWS Zurich (`eu-central-2`), in Switzerland, outside the EU. The European
+Commission recognises Switzerland as offering an adequate level of data protection.
+
 The exact legal obligations have not been checked with a specialist.
+
+## Accepted risks in Snowflake
+
+- **A leaked LOADER key can read and delete RAW and the stage.** BODACC and INSEE can be downloaded
+  again. A past SIRENE file cannot, so each one is also kept outside Snowflake.
+- **The spending limit covers warehouses only**, not serverless or AI features. The project uses none
+  of them, and AI features stay off on a trial account without a payment card.
+- **Snowflake does not know what a SIREN is.** A model written to `REPORTING` by mistake would be
+  readable at once, so `scripts/check_access.py` refuses any SIREN column there.
 
 ## Before the scheduled runs
 
