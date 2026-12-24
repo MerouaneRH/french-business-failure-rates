@@ -17,7 +17,12 @@ pytestmark = pytest.mark.skipif(shutil.which("openssl") is None, reason="needs o
 def run(tmp_path):
     fake = tmp_path / "bin" / "security"
     fake.parent.mkdir()
-    fake.write_text(f'#!/bin/bash\ncat >> "{tmp_path}/keychain"\n')
+    keychain = tmp_path / "keychain"
+    fake.write_text(
+        "#!/bin/bash\n"
+        f'if [ "$1" = -i ]; then cat >> "{keychain}"; exit; fi\n'
+        f"""awk -v user="$3" '$4 == user {{ print $NF }}' "{keychain}"\n"""
+    )
     fake.chmod(0o755)
     environment = os.environ | {
         "PATH": f"{fake.parent}:{os.environ['PATH']}",
@@ -64,12 +69,12 @@ def test_no_secret_is_displayed(run, tmp_path):
     assert not any(secret in shown for secret in secrets.values())
 
 
-def test_an_existing_key_is_never_replaced(run, tmp_path):
-    run()
+def test_running_again_keeps_the_keys_and_prints_the_same_sql(run, tmp_path):
+    first = run()
     before = (tmp_path / "keys" / "LOADER_SVC.p8").read_bytes()
 
-    result = run()
+    second = run()
 
-    assert result.returncode == 1
+    assert second.returncode == 0, second.stderr
+    assert second.stdout == first.stdout
     assert (tmp_path / "keys" / "LOADER_SVC.p8").read_bytes() == before
-    assert "ALTER USER" not in result.stdout
