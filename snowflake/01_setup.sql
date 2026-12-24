@@ -52,8 +52,12 @@ grant role TRANSFORMER to user TRANSFORMER_SVC;
 --    WITH MANAGED ACCESS: only the schema owner grants access, not the role that creates a table.
 use role SYSADMIN;
 
+-- STANDARD is explicit: without it, this account creates an ADAPTIVE warehouse, billed per query,
+-- without a fixed size. Query acceleration is off because the spending limit does not cover it.
 create warehouse if not exists PIPELINE_WH with
+    warehouse_type = STANDARD
     warehouse_size = XSMALL
+    enable_query_acceleration = FALSE
     auto_suspend = 60
     auto_resume = TRUE
     initially_suspended = TRUE
