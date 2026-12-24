@@ -15,7 +15,7 @@ from ingestion import load
 from ingestion.load import RejectedLoadError, Source, load_source
 
 SOURCE = Source("demo", "RAW.DEMO", "demo", {"id": "varchar", "total": "integer"})
-A, B = "demo/month=a/part.parquet", "demo/month=b/part.parquet"
+A, B = "demo/month=1/part.parquet", "demo/month=2/part.parquet"
 COPY_OPTIONS = (
     "use_logical_type = true",
     "match_by_column_name = case_insensitive",
@@ -51,6 +51,12 @@ class FakeSnowflake:
             self.rows, self.known, self.log = self.saved
         elif statement.startswith("describe table"):
             self.answer = self.columns
+        elif statement.startswith("select count(*) from RAW.DEMO"):
+            self.answer = [(len(self.rows),)]
+        elif statement.startswith("select coalesce(sum(row_count), 0)"):
+            assert "startswith(source_file, %s)" in statement
+            chosen = [rows for name, (_, rows) in self.known.items() if name.startswith(values[0])]
+            self.answer = [(sum(chosen),)]
         elif statement.startswith("select source_file, sha256"):
             self.answer = [(name, digest) for name, (digest, _) in self.known.items()]
         elif statement.startswith("put"):
@@ -226,6 +232,23 @@ def test_a_file_with_another_column_is_refused_before_any_statement(landing):
         load_source(snowflake, SOURCE, landing)
 
     assert snowflake.verbs == []
+
+
+def test_a_table_emptied_by_hand_is_not_reported_as_unchanged(loaded, landing):
+    loaded.rows.clear()
+
+    with pytest.raises(RejectedLoadError, match="holds 0 rows but LOADED_FILES records 5"):
+        load_source(loaded, SOURCE, landing)
+
+
+@pytest.mark.parametrize("name", ["month=1/part 2.parquet", "it's=1/part.parquet"])
+def test_an_unexpected_file_name_is_refused(landing, name):
+    unexpected = landing / "demo" / name
+    unexpected.parent.mkdir(exist_ok=True)
+    unexpected.write_bytes((landing / A).read_bytes())
+
+    with pytest.raises(RejectedLoadError, match="unexpected landing file"):
+        load_source(FakeSnowflake(), SOURCE, landing)
 
 
 def test_a_source_without_files_is_an_error(tmp_path):

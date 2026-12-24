@@ -6,6 +6,7 @@ A file is never renamed or removed: its rows would stay in RAW.
 """
 
 import hashlib
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,7 @@ from ingestion.bodacc import SCHEMA as BODACC_SCHEMA
 
 STAGE = "RAW.LANDING"
 UPLOAD_THREADS = 8
+FILE_NAME = re.compile(r"[a-z_]+(/[a-z_]+)*(/[a-z_]+=[0-9-]+)?/(part|notices)\.parquet")
 METADATA_COLUMNS = {"_source_file": "varchar", "_loaded_at": "timestamp_ltz"}
 TYPE_NAMES = {"integer": "number"}  # the name that Snowflake shows for a declared type
 CONTROL_TABLES = (
@@ -112,6 +114,8 @@ def landing_files(source: Source, landing: Path) -> list[LandingFile]:
     with duckdb.connect() as connection:
         for path in sorted((landing / source.folder).rglob("*.parquet")):
             name = path.relative_to(landing).as_posix()
+            if not FILE_NAME.fullmatch(name):
+                raise RejectedLoadError(f"unexpected landing file: {name}")
             relation = "read_parquet($path, hive_partitioning = false)"
             described = connection.execute(
                 f"select * from {relation} limit 0",  # noqa: S608
@@ -149,6 +153,23 @@ def _prepare_table(cursor, source: Source) -> None:
             sorted(f"{name} {kind}" for name, kind in found.items() ^ wanted.items())
         )
         raise RejectedLoadError(f"{source.table} must be migrated first: {difference}")
+
+
+def _check_former_rows(cursor, source: Source) -> None:
+    """Refuse a table that was emptied, dropped or changed outside this program."""
+    cursor.execute(f"select count(*) from {source.table}")  # noqa: S608
+    held = cursor.fetchall()[0][0]
+    cursor.execute(
+        "select coalesce(sum(row_count), 0) from RAW.LOADED_FILES "
+        "where startswith(source_file, %s)",
+        [f"{source.folder}/"],
+    )
+    recorded = cursor.fetchall()[0][0]
+    if held != recorded:
+        raise RejectedLoadError(
+            f"{source.table} holds {held} rows but LOADED_FILES records {recorded}: "
+            "empty the table, delete its lines from LOADED_FILES, then load again"
+        )
 
 
 def _upload(connection, file: LandingFile) -> None:
@@ -201,6 +222,7 @@ def load_source(connection, source: Source, landing: Path) -> LoadResult:
     try:
         # A second load waits here until the first one ends, then sees the files it loaded.
         cursor.execute("update RAW.LOAD_LOCK set taken_at = current_timestamp()")
+        _check_former_rows(cursor, source)
         cursor.execute("select source_file, sha256 from RAW.LOADED_FILES")
         known = dict(cursor.fetchall())
         changed = [file for file in files if known.get(file.name) != file.digest]

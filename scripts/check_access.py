@@ -1,5 +1,7 @@
 """Check in Snowflake what each role can do, and above all what it cannot do.
 
+The list of grants must be exactly the expected one. A few statements are then really tried.
+
 Usage: SNOWFLAKE_ACCOUNT=... uv run python scripts/check_access.py
 Creates small probe tables and drops them.
 """
@@ -45,6 +47,33 @@ CHECKS = [
     (TRANSFORMER, REFUSED, "use role LOADER"),
 ]
 
+SHARED = {("USAGE", "DATABASE", ""), ("USAGE", "WAREHOUSE", "")}
+# Each grant is (privilege, kind of object, schema). The second set exists only once tables do.
+EXPECTED_GRANTS = {
+    "LOADER": (
+        SHARED
+        | {("USAGE", "SCHEMA", "RAW"), ("CREATE TABLE", "SCHEMA", "RAW")}
+        | {("READ", "STAGE", "RAW"), ("WRITE", "STAGE", "RAW")},
+        {("OWNERSHIP", "TABLE", "RAW")},
+    ),
+    "TRANSFORMER": (
+        SHARED
+        | {("USAGE", "SCHEMA", schema) for schema in ["RAW", *DBT_SCHEMAS]}
+        | {("CREATE TABLE", "SCHEMA", schema) for schema in DBT_SCHEMAS}
+        | {("CREATE VIEW", "SCHEMA", schema) for schema in DBT_SCHEMAS},
+        {("SELECT", "TABLE", "RAW")}
+        | {("OWNERSHIP", kind, schema) for kind in ("TABLE", "VIEW") for schema in DBT_SCHEMAS},
+    ),
+    "REPORTER": (
+        SHARED | {("USAGE", "SCHEMA", "REPORTING")},
+        {("SELECT", "TABLE", "REPORTING"), ("SELECT", "VIEW", "REPORTING")},
+    ),
+}
+EXPECTED_FUTURE_GRANTS = {
+    "LOADER": set(),
+    "TRANSFORMER": {("SELECT", "TABLE", "RAW")},
+    "REPORTER": {("SELECT", "TABLE", "REPORTING"), ("SELECT", "VIEW", "REPORTING")},
+}
 EXPECTED_WAREHOUSE = {
     "type": "STANDARD",
     "size": "X-Small",
@@ -63,18 +92,31 @@ def is_allowed(cursor, statement: str) -> bool:
     return True
 
 
-def roles_reading(cursor, table: str) -> set[str]:
-    """Roles that can select from a table, apart from its owner."""
-    cursor.execute(f"show grants on table {table}")
+def shown(cursor, statement: str) -> list[dict]:
+    cursor.execute(statement)
     names = [column[0] for column in cursor.description]
-    grants = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
-    return {grant["grantee_name"] for grant in grants if grant["privilege"] == "SELECT"}
+    return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
+def grants_of(cursor, role: str, future: bool = False) -> set[tuple[str, str, str]]:
+    found = set()
+    for grant in shown(cursor, f"show {'future ' if future else ''}grants to role {role}"):
+        kind = grant["grant_on" if future else "granted_on"]
+        parts = grant["name"].split(".")
+        schema = parts[1] if len(parts) > 1 else ""
+        found.add((grant["privilege"], kind, schema))
+    return found
+
+
+def grant_errors(found: set, required: set, optional: set) -> str:
+    missing, extra = required - found, found - required - optional
+    return ", ".join(
+        [f"missing {g}" for g in sorted(missing)] + [f"extra {g}" for g in sorted(extra)]
+    )
 
 
 def warehouse_settings(cursor) -> dict:
-    cursor.execute("show warehouses like 'PIPELINE_WH'")
-    names = [column[0] for column in cursor.description]
-    row = dict(zip(names, cursor.fetchone(), strict=True))
+    row = shown(cursor, "show warehouses like 'PIPELINE_WH'")[0]
     return {name: row[name] for name in EXPECTED_WAREHOUSE}
 
 
@@ -90,21 +132,30 @@ def main() -> int:
         cursors = {LOADER: loader.cursor(), TRANSFORMER: transformer.cursor()}
         settings = warehouse_settings(cursors[LOADER])
         report(settings == EXPECTED_WAREHOUSE, f"warehouse: {settings}")
+        for user, role in ((LOADER, "LOADER"), (TRANSFORMER, "TRANSFORMER")):
+            roles = {grant["role"] for grant in shown(cursors[user], f"show grants to user {user}")}
+            report(roles == {role}, f"roles of {user}: {roles}")
+        for role, (required, optional) in EXPECTED_GRANTS.items():
+            # A user sees only the grants on objects that it can see itself.
+            cursor = cursors[LOADER if role == "LOADER" else TRANSFORMER]
+            errors = grant_errors(grants_of(cursor, role), required, optional)
+            report(not errors, f"grants of {role}: {errors or 'exact'}")
+            errors = grant_errors(
+                grants_of(cursor, role, True), EXPECTED_FUTURE_GRANTS[role], set()
+            )
+            report(not errors, f"future grants of {role}: {errors or 'exact'}")
+        exposed = shown(
+            cursors[TRANSFORMER],
+            "select table_name from information_schema.columns "
+            "where table_schema = 'REPORTING' and column_name ilike '%siren%'",
+        )
+        report(not exposed, f"SIREN columns in REPORTING: {len(exposed)}")
         try:
             for user, expected, statement in CHECKS:
                 result = is_allowed(cursors[user], statement)
                 label = "allowed" if expected else "refused"
                 report(result == expected, f"{user:16}{label}: {statement}")
-            for schema in DBT_SCHEMAS:
-                table = f"{schema}.ACCESS_PROBE"
-                cursor = cursors[TRANSFORMER]
-                cursor.execute(f"create or replace table {table} (id integer)")
-                expected_readers = {"REPORTER"} if schema == "REPORTING" else set()
-                readers = roles_reading(cursor, table)
-                report(readers == expected_readers, f"readers of {schema}: {readers or 'none'}")
         finally:
-            for schema in DBT_SCHEMAS:
-                cursors[TRANSFORMER].execute(f"drop table if exists {schema}.ACCESS_PROBE")
             cursors[LOADER].execute("drop table if exists RAW.ACCESS_PROBE")
     print("Access is correct" if not failures else f"{failures} wrong result(s)")
     return 1 if failures else 0

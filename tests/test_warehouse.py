@@ -32,6 +32,16 @@ def test_another_error_is_not_taken_for_a_refusal():
         check_access.is_allowed(FailingCursor("syntax error line 1"), "selec 1")
 
 
+def test_grants_must_be_exactly_the_expected_ones():
+    required, optional = {("USAGE", "SCHEMA", "RAW")}, {("OWNERSHIP", "TABLE", "RAW")}
+
+    assert check_access.grant_errors(required, required, optional) == ""
+    assert check_access.grant_errors(required | optional, required, optional) == ""
+    assert "missing" in check_access.grant_errors(set(), required, optional)
+    too_wide = required | {("USAGE", "ROLE", "")}
+    assert "extra" in check_access.grant_errors(too_wide, required, optional)
+
+
 def test_each_user_has_its_own_passphrase_in_the_environment(monkeypatch):
     monkeypatch.setenv("LOADER_SVC_KEY_PASSPHRASE", "one")
     monkeypatch.setenv("TRANSFORMER_SVC_KEY_PASSPHRASE", "two")

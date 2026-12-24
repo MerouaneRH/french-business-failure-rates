@@ -1,5 +1,6 @@
 -- Roles, users, warehouse, database and grants. Run once by the account owner, in Snowsight.
--- Running it again changes nothing. No password and no key appear here.
+-- Running it again changes nothing, and repairs nothing: scripts/check_access.py finds differences.
+-- No password and no key appear here.
 -- ACCOUNTADMIN is used for one object only: the spending limit.
 -- noqa: disable=LT02
 

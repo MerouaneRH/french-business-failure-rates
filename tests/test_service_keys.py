@@ -21,7 +21,8 @@ def run(tmp_path):
     fake.write_text(
         "#!/bin/bash\n"
         f'if [ "$1" = -i ]; then cat >> "{keychain}"; exit; fi\n'
-        f"""awk -v user="$3" '$4 == user {{ print $NF }}' "{keychain}"\n"""
+        f"""awk -v user="$3" '$3 == user {{ print $NF; found = 1 }} """
+        f"""END {{ exit found ? 0 : 44 }}' "{keychain}" 2>/dev/null\n"""
     )
     fake.chmod(0o755)
     environment = os.environ | {
@@ -37,7 +38,7 @@ def run(tmp_path):
 
 def passphrases(tmp_path):
     lines = (tmp_path / "keychain").read_text().splitlines()
-    return {line.split()[3]: line.split()[-1] for line in lines}
+    return {line.split()[2]: line.split()[-1] for line in lines}
 
 
 def test_keys_are_encrypted_private_and_match_the_registered_public_key(run, tmp_path):
@@ -78,3 +79,16 @@ def test_running_again_keeps_the_keys_and_prints_the_same_sql(run, tmp_path):
     assert second.returncode == 0, second.stderr
     assert second.stdout == first.stdout
     assert (tmp_path / "keys" / "LOADER_SVC.p8").read_bytes() == before
+
+
+def test_the_passphrase_of_a_missing_key_is_not_replaced(run, tmp_path):
+    run()
+    (tmp_path / "keys" / "LOADER_SVC.p8").unlink()
+    before = passphrases(tmp_path)
+
+    result = run()
+
+    assert result.returncode == 1
+    assert "already has a passphrase for LOADER_SVC" in result.stderr
+    assert passphrases(tmp_path) == before
+    assert not (tmp_path / "keys" / "LOADER_SVC.p8").exists()
