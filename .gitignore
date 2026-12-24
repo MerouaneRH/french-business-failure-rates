@@ -1,6 +1,12 @@
 # Raw data never enters the repository
 data/
 *.parquet
+*.csv
+!dbt/seeds/*.csv
+*.json
+*.gz
+*.xls
+*.xlsx
 *.duckdb
 *.duckdb.wal
 *.zip
@@ -9,6 +15,9 @@ data/
 .env
 .env.*
 *.p8
+*.p12
+*.pfx
+*.key
 *.pem
 # Tools and caches
 .tools/

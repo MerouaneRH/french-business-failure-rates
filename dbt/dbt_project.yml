@@ -1,0 +1,23 @@
+name: business_failures
+version: "0.1.0"
+profile: business_failures
+require-dbt-version: [">=1.12.0", "<1.13.0"]
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+seeds:
+  business_failures:
+    +schema: reference
+    +full_refresh: true  # a changed column would otherwise break the next run
+    naf_division_sector:
+      +column_types: {naf_version: varchar(10), naf_division: varchar(2), sector_code: varchar(5)}
+    bdf_published_failures:
+      +column_types: {sector_code: varchar(5)}

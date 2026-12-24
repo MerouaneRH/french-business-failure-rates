@@ -1,0 +1,44 @@
+[project]
+name = "french-business-failure-rates"
+version = "0.1.0"
+description = "Failure rate of French companies by sector, department and creation cohort"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "ruff", "sqlfluff"]
+dbt = ["dbt-core>=1.12,<1.13", "dbt-duckdb>=1.12,<1.13", "dbt-snowflake>=1.12,<1.13"]
+
+[tool.uv]
+default-groups = ["dev", "dbt"]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ingestion"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603", "S607"]
+
+[tool.sqlfluff.core]
+dialect = "snowflake"
+templater = "jinja"
+max_line_length = 100
+
+[tool.sqlfluff.templater.jinja]
+apply_dbt_builtins = true
+
+[tool.sqlfluff.rules.capitalisation.keywords]
+capitalisation_policy = "lower"
