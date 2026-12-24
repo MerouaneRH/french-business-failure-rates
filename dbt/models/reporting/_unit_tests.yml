@@ -13,12 +13,13 @@ unit_tests:
         rows:
           - {stock_year: 2024, sector_code: G, department_code: "75", active_companies: 200}
           - {stock_year: 2024, sector_code: I, department_code: "75", active_companies: 50}
-      - input: ref('fct_failure')
+      - input: ref('int_counted_failures')
         rows:
           - {judged_on: "2024-01-31", sector_code: G, department_code: "75"}
           - {judged_on: "2024-06-10", sector_code: G, department_code: "75"}
           - {judged_on: "2025-01-10", sector_code: I, department_code: "75"}
           - {judged_on: "2025-01-10", sector_code: AZ, department_code: "75"}  # out of scope
+          - {judged_on: "2025-01-10", sector_code: UNKNOWN, department_code: "75"}  # no SIREN
       - input: ref('int_months')
         format: sql
         rows: |
@@ -35,15 +36,15 @@ unit_tests:
           ) as months
     expect:
       rows:
-        - {month_end: "2024-12-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: G, department_code: ALL, active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2025-01-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: null, failure_rate_pct: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
-        - {month_end: "2025-01-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: null, failure_rate_pct: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
-        - {month_end: "2025-01-31", sector_code: G, department_code: ALL, active_companies: 200, failures_12m: null, failure_rate_pct: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
-        - {month_end: "2025-01-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: null, failure_rate_pct: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
-        - {month_end: "2025-01-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}
-        - {month_end: "2025-01-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2024-12-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: G, department_code: ALL, active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2025-01-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2025-01-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2025-01-31", sector_code: G, department_code: ALL, active_companies: 200, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2025-01-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2025-01-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 3, failure_rate_pct: 1.2, unidentified_failures_12m: 1, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}
+        - {month_end: "2025-01-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 3, failure_rate_pct: 1.2, unidentified_failures_12m: 1, is_small_count: false, stock_year: 2024, is_stock_carried_forward: true}

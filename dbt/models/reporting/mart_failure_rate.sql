@@ -1,8 +1,14 @@
 -- Failures over 12 months for 100 active companies, by month, sector and department.
--- 'ALL' rows are computed from the counts, never by adding rates.
+-- 'ALL' rows are computed from the counts, never by adding rates. All sectors together also hold
+-- the failures without a SIREN: without them, some departments would look 20% safer.
 with cells as (
     select distinct
         sector_code,
+        department_code
+    from {{ ref('int_active_stock') }}
+    union distinct
+    select distinct
+        'UNKNOWN' as sector_code,
         department_code
     from {{ ref('int_active_stock') }}
 ),
@@ -17,7 +23,7 @@ monthly as (
         sector_code,
         department_code,
         count(*) as failures
-    from {{ ref('fct_failure') }}
+    from {{ ref('int_counted_failures') }}
     group by 1, 2, 3
 ),
 
@@ -68,6 +74,7 @@ grouped as (
         coalesce(sector_code, 'ALL') as sector_code,
         coalesce(department_code, 'ALL') as department_code,
         sum(failures_12m) as failures_12m,
+        sum(case when sector_code = 'UNKNOWN' then failures_12m else 0 end) as unidentified_12m,
         sum(active_companies) as active_companies
     from with_stock
     group by grouping sets (
@@ -83,6 +90,7 @@ flagged as (
         *,
         failures_12m between 1 and {{ var('smallest_published_count') }} - 1 as is_small_count
     from grouped
+    where sector_code != 'UNKNOWN'
 )
 
 select
@@ -95,6 +103,8 @@ select
         case when not is_small_count then 100.0 * failures_12m / nullif(active_companies, 0) end
         as double
     ) as failure_rate_pct,
+    cast(case when not is_small_count then unidentified_12m end as integer)
+        as unidentified_failures_12m,
     is_small_count,
     is_provisional,
     cast(stock_year as integer) as stock_year,

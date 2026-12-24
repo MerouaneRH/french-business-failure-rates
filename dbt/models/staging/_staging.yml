@@ -29,3 +29,14 @@ models:
     data_tests:
       - unique_combination:
           arguments: {columns: [stock_year, department_code, activity_code]}
+
+  - name: stg_bdf__published_failures
+    description: Published 12-month totals. ALL means every department or every sector.
+    columns:
+      - name: sector_code
+        data_tests:
+          - accepted_values:
+              arguments: {values: [ALL, AZ, BE, FZ, G, H, I, JZ, KZ, LZ, MN, PS]}
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [period_end, department_code, sector_code]}

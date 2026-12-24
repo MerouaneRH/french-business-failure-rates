@@ -1,6 +1,9 @@
 {{ config(enabled=var('full_data')) }}
--- With every notice counted, the total must stay within 3% of Banque de France. The gap on
--- identified companies alone is larger and expected.
+-- Every month since the end of 2010, the total must stay within 3% of the published one.
 select *
 from {{ ref('mart_bdf_reconciliation') }}
-where sector_code = 'TOTAL' and (all_gap_pct is null or abs(all_gap_pct) > 3)
+where
+    department_code = 'ALL'
+    and sector_code = 'ALL'
+    and period_end >= '2010-12-31'
+    and (counted_gap_pct is null or abs(counted_gap_pct) > 3)

@@ -126,11 +126,21 @@ def write_reference(landing: Path) -> None:
         for department in DEPARTMENTS
         for position, code in enumerate(ACTIVITIES)
     ]
+    published = [
+        (f"{department}:{sector}:{year}", department, sector, date(year, 12, 31), 25)
+        for year in range(2014, 2026)
+        for department, sector in [
+            ("ALL", "ALL"),
+            ("ALL", "FZ"),
+            *((d, "ALL") for d in DEPARTMENTS),
+        ]
+    ]
     dated = f"stock_date={STOCK_DATE.isoformat()}/part.parquet"
     for rows, table, path in (
         (units, "SIRENE_LEGAL_UNITS", f"sirene/legal_units/{dated}"),
         (history, "SIRENE_LEGAL_UNIT_HISTORY", f"sirene/legal_unit_history/{dated}"),
         (stock, "INSEE_ACTIVE_LEGAL_UNITS", "insee/active_legal_units/part.parquet"),
+        (published, "BDF_PUBLISHED_FAILURES", "bdf/published_failures/part.parquet"),
     ):
         _write_table(rows, tables[table], landing / path)
 

@@ -29,6 +29,10 @@ sources:
         description: Past values of each company, published again in full every month.
       - name: insee_active_legal_units
         description: Economically active companies by year, department and activity.
+      - name: bdf_published_failures
+        description: >
+          Failures published by Banque de France and distributed by INSEE (series
+          DEFAILLANCES-ENTREPRISES): 12-month totals for France by sector and for each department.
       - name: load_log
         description: One row per table each time the loader runs, even when nothing changed.
         config:

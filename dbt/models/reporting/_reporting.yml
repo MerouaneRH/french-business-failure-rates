@@ -4,8 +4,10 @@ models:
   - name: mart_failure_rate
     description: >
       Failures over 12 months for 100 economically active companies, by month, sector and
-      department. Only identified companies are counted, so rates are about 6% too low, and more in
-      construction. 'ALL' covers the sectors and departments in scope.
+      department. Compare sectors or departments at one date. Do not compare years: the INSEE stock
+      grew by half between 2014 and 2024, so the rate falls while failures rise. A sector counts
+      identified companies only and is too low, from 1% to 13% depending on the sector. All sectors
+      together also count the notices without a SIREN.
     columns:
       - name: month_end
         data_type: date
@@ -27,6 +29,9 @@ models:
         data_tests:
           - between:
               arguments: {low: 0, high: 100}
+      - name: unidentified_failures_12m
+        description: Part of failures_12m without a SIREN. Always 0 for one sector.
+        data_type: integer
       - {name: is_small_count, data_type: boolean}
       - name: is_provisional
         description: True when some judgments of the last month may not be published yet.
@@ -42,7 +47,9 @@ models:
   - name: mart_cohort_failure
     description: >
       Share of the companies created in a year that failed within N months. Companies that never
-      traded stay in the denominator.
+      traded stay in the denominator. They are many among sole traders since the micro-entrepreneur
+      status of 2009, and some failures of sole traders have no SIREN: read each legal form alone,
+      never one against the other.
     columns:
       - name: creation_year
         data_type: integer
@@ -65,10 +72,16 @@ models:
           arguments: {columns: [creation_year, legal_form, months_since_creation]}
 
   - name: mart_bdf_reconciliation
-    description: Our count against the figures of Banque de France. Both gaps must be read together.
+    description: >
+      Our count against the 12-month totals of Banque de France, for France by sector and for each
+      department over all sectors. Sectors miss the notices without a SIREN, unevenly: about 1% in
+      hotels and restaurants, 13% in construction and finance.
     columns:
       - name: period_end
         data_type: date
+        constraints: [{type: not_null}]
+      - name: department_code
+        data_type: varchar
         constraints: [{type: not_null}]
       - name: sector_code
         data_type: varchar
@@ -76,10 +89,10 @@ models:
       - {name: published_failures, data_type: integer}
       - {name: identified_failures, data_type: integer}
       - {name: identified_gap_pct, data_type: double}
-      - name: all_failures
-        description: Adds the notices without a SIREN. Total only, since they have no sector.
+      - name: counted_failures
+        description: What the rates use. Equal to identified_failures for one sector.
         data_type: integer
-      - {name: all_gap_pct, data_type: double}
+      - {name: counted_gap_pct, data_type: double}
     data_tests:
       - unique_combination:
-          arguments: {columns: [period_end, sector_code]}
+          arguments: {columns: [period_end, department_code, sector_code]}

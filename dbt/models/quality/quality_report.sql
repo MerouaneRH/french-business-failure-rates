@@ -35,11 +35,10 @@ rejected as (
 ),
 
 gap as (
-    select
-        max(identified_gap_pct) as identified_gap_pct,
-        max(all_gap_pct) as all_gap_pct
-    from {{ ref('mart_bdf_reconciliation') }}
-    where sector_code = 'TOTAL'
+    select * from {{ ref('mart_bdf_reconciliation') }}
+    where
+        period_end
+        = (select max(latest.period_end) from {{ ref('mart_bdf_reconciliation') }} as latest)
 ),
 
 measures as (
@@ -97,11 +96,19 @@ measures as (
         'bdf_gap_identified_pct' as measure,
         identified_gap_pct as measured_value
     from gap
+    where department_code = 'ALL' and sector_code = 'ALL'
     union all
     select
-        'bdf_gap_all_pct' as measure,
-        all_gap_pct as measured_value
+        'bdf_gap_counted_pct' as measure,
+        counted_gap_pct as measured_value
     from gap
+    where department_code = 'ALL' and sector_code = 'ALL'
+    union all
+    select
+        'bdf_mean_department_gap_pct' as measure,
+        avg(abs(counted_gap_pct)) as measured_value
+    from gap
+    where department_code != 'ALL'
     union all
     select
         'rejected_' || reject_reason as measure,

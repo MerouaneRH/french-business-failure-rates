@@ -3,7 +3,8 @@
 python -m ingestion bodacc --from 2026-10 --to 2026-12
 python -m ingestion sirene
 python -m ingestion insee
-python -m ingestion load insee bodacc sirene
+python -m ingestion published
+python -m ingestion load insee published bodacc sirene
 """
 
 import argparse
@@ -15,6 +16,7 @@ import httpx
 from ingestion.bodacc import ingest_month, landing_file, months
 from ingestion.insee import fetch_stock, land_active_stock
 from ingestion.load import SOURCES, load_source
+from ingestion.published import ingest_published
 from ingestion.sirene import find_resources, ingest_stock
 from ingestion.warehouse import connect
 
@@ -41,6 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     bodacc.add_argument("--only-missing", action="store_true", help="skip months already landed")
     commands.add_parser("sirene", help="download the current company register and its history")
     commands.add_parser("insee", help="download the stock of active legal units")
+    commands.add_parser("published", help="download the failures published by Banque de France")
     loading = commands.add_parser("load", help="load the landing files into Snowflake")
     loading.add_argument("sources", nargs="+", choices=sorted({source.name for source in SOURCES}))
     parser.add_argument("--data", type=Path, default=Path("data"))
@@ -63,6 +66,10 @@ def main(argv: list[str] | None = None) -> None:
                 rows = ingest_stock(client, resource, archive, landing)
                 state = "already landed" if rows is None else f"{rows} rows"
                 print(f"sirene {kind} {resource.stock_date}: {state}", flush=True)
+        elif args.command == "published":
+            result = ingest_published(client, landing)
+            state = "written" if result.changed else "unchanged"
+            print(f"published failures: {result.rows} rows, {state}")
         else:
             _, rows = land_active_stock(fetch_stock(client, archive / "insee.zip"), landing)
             print(f"insee active legal units: {rows} rows")

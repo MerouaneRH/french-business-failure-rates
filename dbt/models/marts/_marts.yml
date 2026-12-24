@@ -95,10 +95,13 @@ models:
       - {name: administrative_status, data_type: varchar}
       - {name: legal_category, data_type: varchar}
       - name: legal_form
+        description: >
+          'other_registered' is mostly property companies (SCI), which rarely fail.
         data_type: varchar
         data_tests:
           - accepted_values:
-              arguments: {values: [sole_trader, company, other, unknown]}
+              arguments:
+                values: [sole_trader, commercial_company, other_registered, other, unknown]
       - {name: activity_code, data_type: varchar}
       - {name: activity_nomenclature, data_type: varchar}
       - name: sector_code

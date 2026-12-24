@@ -40,3 +40,7 @@ models:
     description: Complete calendar months, and whether some judgments may still be missing.
   - name: int_active_stock
     description: Denominator of the rates.
+  - name: int_counted_failures
+    description: >
+      Failures used by the rates. Holds the notices without a SIREN, except in Alsace-Moselle where
+      they can be private individuals.

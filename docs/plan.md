@@ -23,31 +23,40 @@ the exact total announced by the API, without duplicates.
 
 ### Reconciliation with Banque de France
 
-`REPORTING.MART_BDF_RECONCILIATION` gives the first line after each run. The others were measured on the same rules.
+INSEE distributes the failures counted by Banque de France, by sector for France and for each
+department. `REPORTING.MART_BDF_RECONCILIATION` compares them with ours at each run.
 
-| Period | Published | Identified companies | Gap | With notices without a SIREN | Gap |
+| 12 months to | Published | Companies with a SIREN | Gap | Counted in the rates | Gap |
 |---|---|---|---|---|---|
-| Nov 2025 to Oct 2026 | 71,153 | 66,856 | -6.0% | 71,618 | +0.7% |
-| Nov 2024 to Oct 2025 | 68,083 | 64,397 | -5.4% | 68,940 | +1.3% |
-| Yearly mean 2010 to 2019 | 59,342 | 54,174 | -8.7% | 59,467 | +0.2% |
+| August 2026 | 70,766 | 66,563 | -5.9% | 70,923 | +0.2% |
+| December 2025 | 68,502 | 64,737 | -5.5% | 69,026 | +0.8% |
+| December 2019 | 51,145 | 48,274 | -5.6% | 51,463 | +0.6% |
+| December 2014 | 62,564 | 57,657 | -7.8% | 62,442 | -0.2% |
 
-The published rates use identified companies only, because a sector needs a SIREN. They are therefore
-too low by about 6%, and more in construction, where craftsmen are often published without a SIREN.
-The second gap shows that the missing part is explained, not that it is solved.
+At every year end since 2009 the counted total is between -0.3% and +1.3% of the published one. By
+department the mean gap is 1.8% (August 2026), against 7.6% with identified companies only.
 
-Two earlier counts were wrong. The first gave -0.6%: a filter on the word *ouverture* also kept lists
-of claims, and hid missing openings. The second, without those lists, gave -8.7%: openings published
-under a catch-all label were missing. A small total gap is no proof of quality; it was the checks by
-year and by department that revealed both errors.
+**Sectors.** A notice without a SIREN has no sector, so sector rates are too low, and unevenly: -1%
+in hotels and restaurants, -2% in trade, -8% in transport, -13% in construction and finance.
 
-A third error passed every check on totals. The department was first read as the one of the company,
-because 99% of a sample matched its postcode. The first map gave Belfort the highest rate of France
-(2.27%) and its neighbour Doubs one of the lowest (0.67%): the court of Belfort also judges companies
-of Doubs. With the postcode of the company, the rates are 1.13% and 0.94%. Only the department of the
-postcode is stored.
+**Alsace-Moselle.** Local law also allows the bankruptcy of private individuals (code de commerce,
+article L670-1). In Bas-Rhin, Haut-Rhin and Moselle, the notices without a SIREN exceed the published
+figures by 7% to 26% depending on the year, so they are not counted there.
 
-Agriculture is out of scope for the rates: INSEE publishes no active stock for it. Its failures are
-found (1,582 against 1,812 published) and stay in the reconciliation.
+**Unexplained.** Calvados stays 12% above the published figure, and Mayotte has no published series.
+
+### Errors that the figures revealed
+
+| Error | What looked right | What showed it |
+|---|---|---|
+| Lists of claims counted as openings, openings missing | total gap of -0.6% | gaps by year |
+| Openings published under a catch-all label | nothing | gap by department (Moselle) |
+| Department of the court read as the one of the company | 99% of a sample matched the postcode | Belfort first of France at 2.27%, its neighbour Doubs near the bottom at 0.67% |
+| Notices without a SIREN left out of department rates | "about 6% too low" | published figures by department: from 0% to -22% |
+
+A small total gap is no proof of quality. The checks now also run by department and by sector.
+
+Agriculture is out of scope for the rates: INSEE publishes no active stock for it.
 
 ## Known source defects
 
@@ -76,11 +85,16 @@ sector and department (INSEE SIDE).
 
 - INSEE covers 2014 to 2024, so rates start in 2014. The stock of the last month's year is used.
 - After 2024 the 2024 stock is carried forward, and `is_stock_carried_forward` says so.
+- All sectors together also count the failures without a SIREN, except in Alsace-Moselle.
+- Rates compare sectors or departments at one date, not years: the INSEE stock grew by 54% between
+  2014 and 2024, so the rate falls while the number of failures rises.
 - The numerator cannot be limited to economically active units: a failed company is counted even if
   INSEE did not see it as active. The rate is an indicator, not a probability.
 
 **Cohort.** Companies created in a given year according to SIRENE, followed month by month. BODACC
-starts in 2008, so cohorts start in 2008. Units that never traded remain in the denominator.
+starts in 2008, so cohorts start in 2008. Units that never traded remain in the denominator. They are
+many among sole traders since the micro-entrepreneur status of 2009, so legal forms are never compared
+with each other.
 
 ## Model
 
@@ -88,7 +102,7 @@ starts in 2008, so cohorts start in 2008. Units that never traded remain in the 
 - `mart_failure_rate`: sector, department and month; 12-month rate and coverage.
 - `mart_cohort_failure`: share of companies created in a year that failed within N months, by legal
   form.
-- `mart_bdf_reconciliation`: gap with Banque de France by sector and in total.
+- `mart_bdf_reconciliation`: gap with Banque de France by sector, by department and in total.
 - `dim_company` (SCD2), `dim_sector`, `dim_department`, `dim_date`.
 - `rejected_notices`: missing or unknown SIREN, doubtful judgment date, correction of an unknown
   notice.

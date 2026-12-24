@@ -3,4 +3,9 @@
 -- above them, or far below, means a wrong mapping.
 select *
 from {{ ref('mart_bdf_reconciliation') }}
-where sector_code != 'TOTAL' and (identified_gap_pct > 2 or identified_gap_pct < -16)
+where
+    sector_code != 'ALL'
+    and period_end = (
+        select max(latest.period_end) from {{ ref('mart_bdf_reconciliation') }} as latest
+    )
+    and (identified_gap_pct > 2 or identified_gap_pct < -16)

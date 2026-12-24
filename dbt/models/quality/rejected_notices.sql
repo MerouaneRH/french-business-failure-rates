@@ -22,6 +22,14 @@ reasons as (
     union all
 
     select
+        notice_id,
+        'may_be_a_private_individual' as reject_reason
+    from judgments
+    where siren is null and department_code in ('57', '67', '68')
+
+    union all
+
+    select
         judgments.notice_id,
         'unknown_siren' as reject_reason
     from judgments

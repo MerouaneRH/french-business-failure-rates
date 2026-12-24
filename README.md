@@ -13,7 +13,7 @@ Status: ingestion, Snowflake and dbt models in place; dashboard to come. See [do
 | [BODACC](https://www.data.gouv.fr/datasets/bodacc) | insolvency notices since 2008 | `fr-lo` |
 | [SIRENE](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret) | company register and history | `lov2` |
 | [INSEE SIDE](https://www.insee.fr/fr/statistiques/9027472) | economically active legal units, 2014-2024 | Licence Ouverte 2.0 |
-| [Banque de France](https://www.banque-france.fr/fr/statistiques/entreprises/defaillances-dentreprises-2026-10) | published failures, used as a control total | cited figures |
+| [Banque de France, through INSEE](https://bdm.insee.fr/series/sdmx/data/DEFAILLANCES-ENTREPRISES) | published failures by sector and department, used as a control | not checked yet |
 
 No raw data and no personal data are stored in this repository.
 
@@ -39,5 +39,5 @@ After cloning, enable the local hooks with `git config core.hooksPath .githooks`
 2. Run `scripts/create_service_keys.sh` on a Mac. It prints the SQL that registers the public keys.
 3. Run that SQL in Snowsight. The private keys stay in `~/.snowflake-keys`, outside the repository.
 4. Check the rights: `SNOWFLAKE_ACCOUNT=<account> uv run python scripts/check_access.py`.
-5. Load the landing files: `SNOWFLAKE_ACCOUNT=<account> uv run python -m ingestion load insee bodacc sirene`.
+5. Load the landing files: `SNOWFLAKE_ACCOUNT=<account> uv run python -m ingestion load insee published bodacc sirene`.
 6. Build the models: `SNOWFLAKE_ACCOUNT=<account> scripts/dbt_snowflake.sh build`.
