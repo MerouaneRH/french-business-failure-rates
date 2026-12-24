@@ -13,9 +13,11 @@ from pathlib import Path
 MAX_BLOB_BYTES = 1024 * 1024
 SEED_FOLDER = "dbt/seeds/"
 AUTHORS_FILE = Path("scripts/authors.txt")
+GITHUB_COMMITTER = "GitHub <noreply@github.com>"
 FORBIDDEN_FILE = re.compile(
-    r"\.(parquet|duckdb|wal|zip|gz|7z|tar|jsonl?|csv|tsv|xlsx?|p8|p12|pfx|pem|key)$"
-    r"|(^|/)\.env(\.|$)|^data/",
+    r"\.(parquet|duckdb|wal|sqlite3?|db|zip|gz|tgz|7z|tar|zst|bz2|xz|ndjson|jsonl?|csv|tsv|xlsx?"
+    r"|p8|p12|pfx|pem|key|tmp|part)$"
+    r"|(^|/)[^/]*\.env(\.|$)|^data/",
     re.IGNORECASE,
 )
 CREDIT_LINE = re.compile(r"^\s*[\w-]+-by\s*:|^\W*generated (with|by)\b", re.IGNORECASE)
@@ -38,11 +40,12 @@ def local_pattern() -> re.Pattern[str] | None:
     return re.compile(value, re.IGNORECASE) if value else None
 
 
-def unexpected_authors(authors: set[str]) -> set[str]:
-    """Compare with the versioned list, or accept a single author when there is no list."""
+def unexpected_people(authors: set[str], committers: set[str]) -> set[str]:
+    """Compare "Name <email>" with the versioned list, or accept one person without a list."""
+    people = authors | (committers - {GITHUB_COMMITTER})
     if AUTHORS_FILE.exists():
-        return authors - set(AUTHORS_FILE.read_text(encoding="utf-8").splitlines())
-    return authors if len(authors) > 1 else set()
+        return people - set(AUTHORS_FILE.read_text(encoding="utf-8").splitlines())
+    return people if len(people) > 1 else set()
 
 
 def is_forbidden_file(path: str) -> bool:
@@ -59,30 +62,56 @@ def message_problems(message: str, extra: re.Pattern[str] | None = None) -> list
     return problems
 
 
-def history_problems(revisions: list[str]) -> list[str]:
+def file_problems(revisions: str) -> list[str]:
     problems = []
-    objects = git("rev-list", "--objects", "--stdin", stdin="\n".join(revisions) + "\n")
+    # Every path ever used: a renamed file keeps its content, so contents alone are not enough.
+    paths = git("log", "--format=", "--name-only", "--no-renames", "-m", "--stdin", stdin=revisions)
+    for path in dict.fromkeys(paths.splitlines()):
+        if path and is_forbidden_file(path):
+            problems.append(f"forbidden file in history: {path}")
+    objects = git("rev-list", "--objects", "--stdin", stdin=revisions)
     details = git("cat-file", "--batch-check=%(objecttype)\t%(objectsize)\t%(rest)", stdin=objects)
     for line in details.splitlines():
         kind, size, path = line.split("\t", 2)
-        if kind != "blob":
-            continue
-        if is_forbidden_file(path):
-            problems.append(f"forbidden file in history: {path}")
-        if int(size) > MAX_BLOB_BYTES:
+        if kind == "blob" and int(size) > MAX_BLOB_BYTES:
             problems.append(f"file over 1 MB in history: {path} ({size} bytes)")
-
-    extra = local_pattern()
-    authors = set()
-    log = git("log", "--format=%h%x1f%P%x1f%an%x1f%B%x1e", "--stdin", stdin="\n".join(revisions))
-    for record in filter(None, (part.strip("\n") for part in log.split("\x1e"))):
-        short_hash, parents, author, message = record.split("\x1f", 3)
-        problems += [f"commit {short_hash} {p}" for p in message_problems(message, extra)]
-        if len(parents.split()) < 2:
-            authors.add(author)
-    if unexpected := unexpected_authors(authors):
-        problems.append(f"unexpected author: {', '.join(sorted(unexpected))}")
     return problems
+
+
+def commit_problems(revisions: str) -> list[str]:
+    problems = []
+    extra = local_pattern()
+    authors, committers = set(), set()
+    layout = "--format=%h%x1f%an <%ae>%x1f%cn <%ce>%x1f%B%x1e"
+    for record in git("log", layout, "--stdin", stdin=revisions).split("\x1e"):
+        if not record.strip("\n"):
+            continue
+        short_hash, author, committer, message = record.strip("\n").split("\x1f", 3)
+        problems += [f"commit {short_hash} {p}" for p in message_problems(message, extra)]
+        authors.add(author)
+        committers.add(committer)
+    if unexpected := unexpected_people(authors, committers):
+        problems.append(f"unexpected author or committer: {', '.join(sorted(unexpected))}")
+    return problems
+
+
+def tag_problems(revisions: list[str]) -> list[str]:
+    """An annotated tag has its own message and author, which git log does not show."""
+    problems = []
+    for revision in revisions:
+        if git("cat-file", "-t", revision).strip() != "tag":
+            continue
+        header, _, message = git("cat-file", "tag", revision).partition("\n\n")
+        problems += [f"tag {revision[:12]} {p}" for p in message_problems(message, local_pattern())]
+        tagger = re.search(r"^tagger (.+>) \d+ [+-]\d{4}$", header, re.MULTILINE)
+        if tagger and AUTHORS_FILE.exists() and unexpected_people({tagger[1]}, set()):
+            problems.append(f"unexpected tagger: {tagger[1]}")
+    return problems
+
+
+def history_problems(revisions: list[str]) -> list[str]:
+    joined = "\n".join(revisions) + "\n"
+    return file_problems(joined) + commit_problems(joined) + tag_problems(revisions)
 
 
 def main() -> int:
