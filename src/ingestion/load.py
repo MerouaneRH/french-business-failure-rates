@@ -18,6 +18,7 @@ from ingestion.published import SCHEMA as PUBLISHED_SCHEMA
 
 STAGE = "RAW.LANDING"
 UPLOAD_THREADS = 8
+MAX_LOST_ROWS, MAX_LOST_SHARE = 100, 0.05
 FILE_NAME = re.compile(r"[a-z_]+(/[a-z_]+)*(/[a-z_]+=[0-9-]+)?/(part|notices)\.parquet")
 METADATA_COLUMNS = {"_source_file": "varchar", "_loaded_at": "timestamp_ltz"}
 TYPE_NAMES = {"integer": "number"}  # the name that Snowflake shows for a declared type
@@ -179,6 +180,18 @@ def _check_former_rows(cursor, source: Source) -> None:
         )
 
 
+def _check_lost_rows(files: list[LandingFile], known: dict[str, tuple[str, int]]) -> None:
+    """Refuse a file that lost many rows: the source probably answered with a part of its data."""
+    for file in files:
+        former = known.get(file.name, ("", 0))[1]
+        lost = former - file.rows
+        if lost > MAX_LOST_ROWS and lost > MAX_LOST_SHARE * former:
+            raise RejectedLoadError(
+                f"{file.name}: {file.rows} rows instead of {former}. If this is right, delete the "
+                "rows of this file and its line in LOADED_FILES, then load again"
+            )
+
+
 def _upload(connection, file: LandingFile) -> None:
     folder = file.name.rpartition("/")[0]
     path = file.path.resolve().as_posix().replace("'", "\\'")
@@ -219,6 +232,15 @@ def _replace_rows(cursor, source: Source, files: list[LandingFile]) -> None:
     )
 
 
+def known_files(connection) -> set[str]:
+    """Names of the landing files already in RAW."""
+    cursor = connection.cursor()
+    for statement in CONTROL_TABLES:
+        cursor.execute(statement)
+    cursor.execute("select source_file from RAW.LOADED_FILES")
+    return {row[0] for row in cursor.fetchall()}
+
+
 def load_source(connection, source: Source, landing: Path) -> LoadResult:
     files = landing_files(source, landing)
     if not files:
@@ -230,10 +252,11 @@ def load_source(connection, source: Source, landing: Path) -> LoadResult:
         # A second load waits here until the first one ends, then sees the files it loaded.
         cursor.execute("update RAW.LOAD_LOCK set taken_at = current_timestamp()")
         _check_former_rows(cursor, source)
-        cursor.execute("select source_file, sha256 from RAW.LOADED_FILES")
-        known = dict(cursor.fetchall())
-        changed = [file for file in files if known.get(file.name) != file.digest]
+        cursor.execute("select source_file, sha256, row_count from RAW.LOADED_FILES")
+        known = {name: (digest, rows) for name, digest, rows in cursor.fetchall()}
+        changed = [file for file in files if known.get(file.name, ("", 0))[0] != file.digest]
         if changed:
+            _check_lost_rows(changed, known)
             with ThreadPoolExecutor(UPLOAD_THREADS) as pool:
                 list(pool.map(lambda file: _upload(connection, file), changed))
             _replace_rows(cursor, source, changed)

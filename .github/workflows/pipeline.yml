@@ -1,0 +1,101 @@
+name: pipeline
+
+# Every Monday: download what is new, load it, build and test the models.
+# After a merge that changes dbt: run the CI again, then rebuild the models from scratch, so that the
+# tables follow the code.
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # UTC, away from the busy start of the hour
+  push:
+    branches: [main]
+    paths: ["dbt/**"]
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: Rebuild the incremental models from scratch
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time. A run waits for the former one instead of replacing it.
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+  queue: max
+
+env:
+  SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+
+# Every job that uses a key runs on main only: a manual run can be started from any branch.
+jobs:
+  checks:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  load:
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+      - run: uv sync --locked
+      - name: Write the key of the loader
+        env:
+          PRIVATE_KEY: ${{ secrets.LOADER_SVC_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.LOADER_SVC_KEY_PASSPHRASE }}
+        run: scripts/write_ci_key.sh LOADER_SVC
+      - name: Download and load
+        env:
+          LOADER_SVC_KEY_PASSPHRASE: ${{ secrets.LOADER_SVC_KEY_PASSPHRASE }}
+        run: uv run python -m ingestion update
+
+  transform:
+    needs: [checks, load]
+    # A job that was not needed is skipped; a job that failed stops everything here.
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure')
+      && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+      - run: uv sync --locked
+      - name: Write the key of dbt
+        env:
+          PRIVATE_KEY: ${{ secrets.TRANSFORMER_SVC_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
+        run: scripts/write_ci_key.sh TRANSFORMER_SVC
+      - name: Are the sources recent enough
+        env:
+          TRANSFORMER_SVC_KEY_PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
+        run: scripts/dbt_snowflake.sh source freshness
+      - name: Build and test the models
+        env:
+          TRANSFORMER_SVC_KEY_PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
+          FULL_REFRESH: ${{ github.event_name == 'push' || inputs.full_refresh }}
+        run: |
+          if [ "$FULL_REFRESH" = true ]; then
+            scripts/dbt_snowflake.sh build --full-refresh
+          else
+            scripts/dbt_snowflake.sh build
+          fi
+      - name: Report
+        if: ${{ !cancelled() }}
+        env:
+          TRANSFORMER_SVC_KEY_PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
+        run: |
+          if [ -f dbt/target/snowflake/run_results.json ]; then
+            uv run python scripts/run_report.py dbt/target/snowflake/run_results.json >> "$GITHUB_STEP_SUMMARY"
+          fi
