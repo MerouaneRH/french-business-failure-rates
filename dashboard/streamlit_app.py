@@ -177,9 +177,8 @@ map_column.altair_chart(
     charts.department_map(data.outlines(), by_department, department),
     width="stretch",
 )
-map_column.caption(
-    "En gris : moins de 5 défaillances. Paris et sa petite couronne sont agrandis à droite."
-)
+grey = "En gris : moins de 5 défaillances. " if by_department["is_small_count"].any() else ""
+map_column.caption(f"{grey}Paris et sa petite couronne sont agrandis à droite.")
 ranked = by_department.dropna(subset=["failure_rate_pct"]).sort_values(
     "failure_rate_pct", ascending=False
 )

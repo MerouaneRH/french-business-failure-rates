@@ -175,6 +175,22 @@ The exact legal obligations have not been checked with a specialist.
   readable, so a dbt test refuses any SIREN column before the copy, and `scripts/check_access.py`
   checks `REPORTING` itself.
 
+## Dashboard
+
+`dashboard/` runs inside Snowflake (Streamlit) and, for development, on a local DuckDB file with the
+same code. It is in French, for the analysts who read it.
+
+| Choice | Reason | Rejected alternative |
+|---|---|---|
+| The app belongs to REPORTER | an app runs with the rights of its owner: this one can only read `REPORTING` | owner SYSADMIN |
+| Warehouse runtime, named in the deployment | this account creates a container by default, which the spending limit does not cover; the deployment removes the app if it finds one | container runtime |
+| Number of failures over time, not the rate | the INSEE stock grew by 54% in ten years | a falling rate that would mislead |
+| Section *Peut-on s'y fier ?* | the reader sees what is missing in each sector | limits written only here |
+| Colours readable on a light and a dark page | Streamlit cannot tell which one is shown at the first display | one palette per mode |
+
+After the end of the Snowflake trial the app stops. The screenshots of the README stay, and the
+dashboard still runs locally.
+
 ## Scheduled runs
 
 `.github/workflows/pipeline.yml` runs every Monday. It reads the last three months of BODACC again,

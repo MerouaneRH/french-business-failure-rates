@@ -22,9 +22,18 @@ def main() -> None:
         cursor.execute(
             f"create or replace streamlit {APP} from '@{STAGE}' "
             "main_file = 'streamlit_app.py' query_warehouse = PIPELINE_WH "
+            # Explicit: this account chooses a container by default, and the spending limit covers
+            # warehouses only.
+            "runtime_name = 'SYSTEM$WAREHOUSE_RUNTIME' "
             "title = 'Défaillances d''entreprises en France'"
         )
         cursor.execute(f"alter streamlit {APP} add live version from last")
+        cursor.execute(f"describe streamlit {APP}")
+        names = [column[0] for column in cursor.description]
+        settings = dict(zip(names, cursor.fetchone(), strict=True))
+        if settings.get("compute_pool"):
+            cursor.execute(f"drop streamlit {APP}")
+            raise RuntimeError("the app uses a compute pool, outside the spending limit: removed")
     print(f"{APP} deployed: Snowsight, Projects, Streamlit")
 
 
