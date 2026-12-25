@@ -85,17 +85,17 @@ jobs:
         env:
           TRANSFORMER_SVC_KEY_PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
           FULL_REFRESH: ${{ github.event_name == 'push' || inputs.full_refresh }}
+        # Everyone can read the log of a public repository, and a database error can quote a value.
+        # The output of dbt stays on the runner; the next step writes a report without any value.
         run: |
-          if [ "$FULL_REFRESH" = true ]; then
-            scripts/dbt_snowflake.sh build --full-refresh
-          else
-            scripts/dbt_snowflake.sh build
-          fi
+          options=()
+          if [ "$FULL_REFRESH" = true ]; then options=(--full-refresh); fi
+          scripts/dbt_snowflake.sh build "${options[@]}" > "$RUNNER_TEMP/dbt.log" 2>&1
       - name: Report
         if: ${{ !cancelled() }}
         env:
           TRANSFORMER_SVC_KEY_PASSPHRASE: ${{ secrets.TRANSFORMER_SVC_KEY_PASSPHRASE }}
         run: |
           if [ -f dbt/target/snowflake/run_results.json ]; then
-            uv run python scripts/run_report.py dbt/target/snowflake/run_results.json >> "$GITHUB_STEP_SUMMARY"
+            uv run python scripts/run_report.py dbt/target/snowflake/run_results.json | tee -a "$GITHUB_STEP_SUMMARY"
           fi

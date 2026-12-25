@@ -224,8 +224,8 @@ code.
   secrets. The GitHub account needs two-factor authentication.
 - **End of the Snowflake trial**, about 30 days after 2026-12-24: disable the workflow, delete the five
   GitHub secrets and the local keys.
-- **Before the repository becomes public**: delete the former runs, because their logs become public
-  and a database error can quote a value.
+- **Public logs**: everyone can read the runs of a public repository, and a database error can quote a
+  value. The output of dbt stays on the runner, and only names, counts and error codes are written.
 
 The disk of a GitHub Actions runner is erased after each run. The landing files are kept in a Snowflake
 stage, and `RAW.LOADED_FILES` tells which ones are already loaded.
