@@ -19,7 +19,7 @@ from ingestion.insee import fetch_stock, land_active_stock
 from ingestion.load import SOURCES, load_source
 from ingestion.published import ingest_published
 from ingestion.sirene import find_resources, ingest_stock
-from ingestion.update import update
+from ingestion.update import describe, update
 from ingestion.warehouse import connect
 
 
@@ -58,7 +58,10 @@ def main(argv: list[str] | None = None) -> None:
         return
     with httpx.Client(timeout=httpx.Timeout(30, read=180), follow_redirects=True) as client:
         if args.command == "update":
-            update(client, landing, archive, date.today())
+            try:
+                update(client, landing, archive, date.today())
+            except Exception as error:
+                raise SystemExit(f"bodacc not updated: {describe(error)}") from None
         elif args.command == "bodacc":
             for start, end in months(args.first, args.last):
                 if args.only_missing and landing_file(start, landing).exists():

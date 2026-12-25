@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from ingestion import __main__ as command
 from ingestion import update as module
 from ingestion.landing import LandingResult
 from ingestion.load import LoadResult
@@ -131,3 +132,35 @@ def test_the_run_stops_without_bodacc(run, monkeypatch):
 
     with pytest.raises(TimeoutError):
         run()
+
+
+class DatabaseError(Exception):
+    errno = 100038
+
+
+@pytest.mark.parametrize(
+    ("error", "written"),
+    [
+        (DatabaseError("Numeric value '732829320' is not recognized"), "DatabaseError 100038"),
+        (ValueError("732829320"), "ValueError"),
+        (
+            module.RejectedLoadError("part.parquet: 3 rows"),
+            "RejectedLoadError: part.parquet: 3 rows",
+        ),
+    ],
+)
+def test_the_value_that_caused_an_error_is_never_written(error, written):
+    assert module.describe(error) == written
+
+
+def test_a_failed_run_ends_without_the_text_of_the_error(monkeypatch, tmp_path):
+    def fail(*_):
+        raise DatabaseError("Numeric value '732829320' is not recognized")
+
+    monkeypatch.setattr(command, "update", fail)
+
+    with pytest.raises(SystemExit) as stopped:
+        command.main(["--data", str(tmp_path), "update"])
+
+    assert str(stopped.value) == "bodacc not updated: DatabaseError 100038"
+    assert stopped.value.__cause__ is None

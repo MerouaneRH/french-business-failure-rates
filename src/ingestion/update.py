@@ -11,11 +11,36 @@ from pathlib import Path
 import httpx
 
 from ingestion import bodacc, insee, published, sirene
-from ingestion.load import SOURCES, known_files, load_source
+from ingestion.bodacc import IncompleteExportError
+from ingestion.insee import InconsistentStockError
+from ingestion.load import SOURCES, RejectedLoadError, known_files, load_source
+from ingestion.published import UnexpectedSeriesError
 from ingestion.warehouse import connect
 
 LOADER = "LOADER_SVC"
 MONTHS_READ_AGAIN = 3  # the current month and the two before it: notices can still be added there
+
+
+# Their messages are ours: file names and counts, never a value of the data.
+OWN_ERRORS = (
+    IncompleteExportError,
+    InconsistentStockError,
+    RejectedLoadError,
+    UnexpectedSeriesError,
+)
+
+
+def describe(error: Exception) -> str:
+    """Describe an error for a log that everyone can read.
+
+    A database can quote the value that caused an error, such as a company number: only its code is
+    written.
+    """
+    name = type(error).__name__
+    if isinstance(error, OWN_ERRORS):
+        return f"{name}: {error}"
+    code = getattr(error, "errno", None)
+    return f"{name} {code}" if code else name
 
 
 def recent_months(today: date) -> tuple[date, date]:
@@ -77,5 +102,5 @@ def update(client: httpx.Client, landing: Path, archive: Path, today: date) -> l
                 raise
             missed.append(name)
             # GitHub shows this line as a warning on the page of the run.
-            print(f"::warning title={name} not updated::{type(error).__name__}", flush=True)
+            print(f"::warning title={name} not updated::{describe(error)}", flush=True)
     return missed

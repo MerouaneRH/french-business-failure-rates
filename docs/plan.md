@@ -143,7 +143,7 @@ only schema that the dashboard role can read: a wrong table never replaces the f
 | One lock row updated first in every load | two loads at once would both see a new file as missing and copy it twice | relying on the scheduler alone |
 | Columns of the RAW table compared with the expected ones before each load | COPY ignores a column that the table lacks, and the row count still matches | trusting the row count |
 | SIRENE files written with row groups of 8 million rows | Snowflake read the whole file once per row group: 61.6 GB scanned for a 249 MB file, and the history hit the 30-minute limit | default row groups; a larger warehouse |
-| SQL in Snowflake | the largest table has 72.7 million rows | PySpark, reviewed after phase 5 |
+| SQL in Snowflake | the largest table has 72.7 million rows, and a full rebuild with its tests takes about a minute on the smallest warehouse | PySpark: one more tool, and nothing to gain |
 
 The INSEE history says when a value was valid, not when it became known. Only our own dated files
 show what was known on a given day.
@@ -224,8 +224,8 @@ code.
   secrets. The GitHub account needs two-factor authentication.
 - **End of the Snowflake trial**, about 30 days after 2026-12-24: disable the workflow, delete the five
   GitHub secrets and the local keys.
-- **Before the repository becomes public**: delete the former runs, because their logs become public
-  and a database error can quote a value.
+- **Public logs**: everyone can read the runs of a public repository, and a database error can quote a
+  value. The output of dbt stays on the runner, and only names, counts and error codes are written.
 
 The disk of a GitHub Actions runner is erased after each run. The landing files are kept in a Snowflake
 stage, and `RAW.LOADED_FILES` tells which ones are already loaded.
