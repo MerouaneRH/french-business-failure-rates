@@ -1,0 +1,2 @@
+# GitHub leaves SQL out of its language statistics by default, and it is most of the transformations.
+*.sql linguist-detectable=true
