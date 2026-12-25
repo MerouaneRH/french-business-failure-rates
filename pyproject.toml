@@ -12,6 +12,10 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest", "ruff", "sqlfluff"]
 dbt = ["dbt-core>=1.12,<1.13", "dbt-duckdb>=1.12,<1.13", "dbt-snowflake>=1.12,<1.13"]
+dashboard = [
+    "altair>=5,<6",
+    "streamlit==1.52.2",
+]
 
 [tool.uv]
 default-groups = ["dev", "dbt"]

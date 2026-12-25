@@ -3,7 +3,7 @@ version: 2
 unit_tests:
   - name: rate_covers_exactly_twelve_months
     description: >
-      The failure of January 2024 leaves the window in January 2025. Counts from 1 to 4 are hidden,
+      The failure of January 2024 leaves the window in January 2025. Small counts are hidden, zero included,
       and the stock of 2024 is used for 2025.
     model: mart_failure_rate
     overrides:
@@ -37,9 +37,9 @@ unit_tests:
     expect:
       rows:
         - {month_end: "2024-12-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: I, department_code: "75", active_companies: 50, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: false}
         - {month_end: "2024-12-31", sector_code: G, department_code: ALL, active_companies: 200, failures_12m: 2, failure_rate_pct: 1.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
-        - {month_end: "2024-12-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: 0, failure_rate_pct: 0.0, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
+        - {month_end: "2024-12-31", sector_code: I, department_code: ALL, active_companies: 50, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: false}
         - {month_end: "2024-12-31", sector_code: ALL, department_code: "75", active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
         - {month_end: "2024-12-31", sector_code: ALL, department_code: ALL, active_companies: 250, failures_12m: 2, failure_rate_pct: 0.8, unidentified_failures_12m: 0, is_small_count: false, stock_year: 2024, is_stock_carried_forward: false}
         - {month_end: "2025-01-31", sector_code: G, department_code: "75", active_companies: 200, failures_12m: null, failure_rate_pct: null, unidentified_failures_12m: null, is_small_count: true, stock_year: 2024, is_stock_carried_forward: true}

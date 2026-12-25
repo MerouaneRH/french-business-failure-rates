@@ -88,7 +88,7 @@ grouped as (
 flagged as (
     select
         *,
-        failures_12m between 1 and {{ var('smallest_published_count') }} - 1 as is_small_count
+        failures_12m < {{ var('smallest_published_count') }} as is_small_count
     from grouped
     where sector_code != 'UNKNOWN'
 )

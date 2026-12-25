@@ -10,3 +10,7 @@ models:
     description: Published copy of mart_cohort_failure.
   - name: bdf_reconciliation
     description: Published copy of mart_bdf_reconciliation.
+  - name: sectors
+    description: Names of the sectors, for the dashboard.
+  - name: departments
+    description: Names of the departments, for the dashboard.

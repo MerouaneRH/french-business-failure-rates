@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "create_service_keys.sh"
-USERS = ["LOADER_SVC", "TRANSFORMER_SVC"]
+USERS = ["LOADER_SVC", "TRANSFORMER_SVC", "REPORTER_SVC"]
 
 pytestmark = pytest.mark.skipif(shutil.which("openssl") is None, reason="needs openssl")
 
