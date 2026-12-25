@@ -11,7 +11,7 @@ service="business-failures-snowflake"
 
 mkdir -p "$folder"
 echo "USE ROLE USERADMIN;"
-for user in LOADER_SVC TRANSFORMER_SVC; do
+for user in LOADER_SVC TRANSFORMER_SVC REPORTER_SVC; do
   key="$folder/$user.p8"
   if [ -e "$key" ]; then
     KEY_PASSPHRASE="$(security find-generic-password -a "$user" -s "$service" -w)"

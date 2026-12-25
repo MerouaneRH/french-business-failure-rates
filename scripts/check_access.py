@@ -23,7 +23,7 @@ DBT_SCHEMAS = [
 ]
 REFUSALS = ("not authorized", "insufficient privileges", "is not assigned to the executing user")
 
-LOADER, TRANSFORMER = "LOADER_SVC", "TRANSFORMER_SVC"
+LOADER, TRANSFORMER, REPORTER = "LOADER_SVC", "TRANSFORMER_SVC", "REPORTER_SVC"
 ALLOWED, REFUSED = True, False
 
 CHECKS = [
@@ -45,6 +45,12 @@ CHECKS = [
     (TRANSFORMER, REFUSED, "create schema ACCESS_PROBE"),
     (TRANSFORMER, REFUSED, "use role ACCOUNTADMIN"),
     (TRANSFORMER, REFUSED, "use role LOADER"),
+    (REPORTER, ALLOWED, "select count(*) from REPORTING.FAILURE_RATE"),
+    (REPORTER, REFUSED, "select count(*) from MARTS.FCT_FAILURE"),
+    (REPORTER, REFUSED, "select count(*) from RAW.BODACC_NOTICES"),
+    (REPORTER, REFUSED, "delete from REPORTING.FAILURE_RATE"),
+    (REPORTER, REFUSED, "create table REPORTING.ACCESS_PROBE (id integer)"),
+    (REPORTER, REFUSED, "use role TRANSFORMER"),
 ]
 
 SHARED = {("USAGE", "DATABASE", ""), ("USAGE", "WAREHOUSE", "")}
@@ -65,8 +71,11 @@ EXPECTED_GRANTS = {
         | {("OWNERSHIP", kind, schema) for kind in ("TABLE", "VIEW") for schema in DBT_SCHEMAS},
     ),
     "REPORTER": (
-        SHARED | {("USAGE", "SCHEMA", "REPORTING")},
-        {("SELECT", "TABLE", "REPORTING"), ("SELECT", "VIEW", "REPORTING")},
+        SHARED
+        | {("USAGE", "SCHEMA", "REPORTING"), ("USAGE", "SCHEMA", "DASHBOARD")}
+        | {("CREATE STREAMLIT", "SCHEMA", "DASHBOARD"), ("CREATE STAGE", "SCHEMA", "DASHBOARD")},
+        {("SELECT", "TABLE", "REPORTING"), ("SELECT", "VIEW", "REPORTING")}
+        | {("OWNERSHIP", "STREAMLIT", "DASHBOARD"), ("OWNERSHIP", "STAGE", "DASHBOARD")},
     ),
 }
 EXPECTED_FUTURE_GRANTS = {
@@ -128,16 +137,21 @@ def main() -> int:
         failures += not correct
         print(f"{'ok    ' if correct else 'WRONG '} {label}")
 
-    with connect(LOADER) as loader, connect(TRANSFORMER) as transformer:
-        cursors = {LOADER: loader.cursor(), TRANSFORMER: transformer.cursor()}
+    users = {"LOADER": LOADER, "TRANSFORMER": TRANSFORMER, "REPORTER": REPORTER}
+    with connect(LOADER) as loader, connect(TRANSFORMER) as builder, connect(REPORTER) as reporter:
+        cursors = {
+            LOADER: loader.cursor(),
+            TRANSFORMER: builder.cursor(),
+            REPORTER: reporter.cursor(),
+        }
         settings = warehouse_settings(cursors[LOADER])
         report(settings == EXPECTED_WAREHOUSE, f"warehouse: {settings}")
-        for user, role in ((LOADER, "LOADER"), (TRANSFORMER, "TRANSFORMER")):
+        for role, user in users.items():
             roles = {grant["role"] for grant in shown(cursors[user], f"show grants to user {user}")}
             report(roles == {role}, f"roles of {user}: {roles}")
         for role, (required, optional) in EXPECTED_GRANTS.items():
             # A user sees only the grants on objects that it can see itself.
-            cursor = cursors[LOADER if role == "LOADER" else TRANSFORMER]
+            cursor = cursors[users[role]]
             errors = grant_errors(grants_of(cursor, role), required, optional)
             report(not errors, f"grants of {role}: {errors or 'exact'}")
             errors = grant_errors(
