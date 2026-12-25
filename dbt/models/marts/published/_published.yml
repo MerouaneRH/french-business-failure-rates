@@ -22,7 +22,7 @@ models:
         description: INSEE stock of the year of the month.
         data_type: integer
       - name: failures_12m
-        description: Empty between 1 and 4. This is a reliability rule, not a protection of secrecy.
+        description: Empty below 5, zero included. A reliability rule, not a protection of secrecy.
         data_type: integer
       - name: failure_rate_pct
         data_type: double
@@ -90,7 +90,9 @@ models:
       - {name: identified_failures, data_type: integer}
       - {name: identified_gap_pct, data_type: double}
       - name: counted_failures
-        description: What the rates use. Equal to identified_failures for one sector.
+        description: >
+          Every failure, with the notices without a SIREN. The rates leave out agriculture, which has no
+          stock, and unknown sectors. Equal to identified_failures for one sector.
         data_type: integer
       - {name: counted_gap_pct, data_type: double}
     data_tests:

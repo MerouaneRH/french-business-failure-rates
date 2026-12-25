@@ -72,9 +72,13 @@ def month_slice(month: str) -> pd.DataFrame:
 
 @st.cache_data(**SESSION)
 def history(sector: str, department: str) -> pd.DataFrame:
-    """Our 12-month count, with the published one when it exists for this selection."""
+    """Our 12-month count and, when Banque de France publishes one, the comparison on its terms.
+
+    counted_failures holds agriculture, as the published figure does; failures_12m does not.
+    """
     return query(
-        "select ours.month_end, ours.failures_12m, ours.is_provisional, theirs.published_failures "
+        "select ours.month_end, ours.failures_12m, ours.is_provisional, theirs.published_failures, "
+        "theirs.counted_failures, theirs.counted_gap_pct "
         "from REPORTING.FAILURE_RATE as ours "
         "left join REPORTING.BDF_RECONCILIATION as theirs "
         "on ours.month_end = theirs.period_end and ours.sector_code = theirs.sector_code "

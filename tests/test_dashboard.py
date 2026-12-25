@@ -92,3 +92,18 @@ def test_sole_traders_come_with_a_warning(app):
 
     assert not app.exception
     assert "Ne comparez pas" in text(app)
+
+
+def tiles(app) -> str:
+    return next(element.value for element in app.markdown if 'class="tiles"' in element.value)
+
+
+def test_the_gap_belongs_to_the_selected_month(app):
+    assert "décembre 2025" in tiles(app), "the last published month of the sample"
+
+    app = app.selectbox[0].set_value(pd.Timestamp("2016-06-30")).run()
+
+    assert not app.exception
+    assert "décembre 2015" in tiles(app), "a later figure would be wrong"
+    assert "agriculture comprise" in tiles(app)
+    assert "hors agriculture" in tiles(app)

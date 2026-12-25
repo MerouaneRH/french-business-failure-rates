@@ -26,24 +26,31 @@ the exact total announced by the API, without duplicates.
 INSEE distributes the failures counted by Banque de France, by sector for France and for each
 department. `REPORTING.BDF_RECONCILIATION` compares them with ours at each run.
 
-| 12 months to | Published | Companies with a SIREN | Gap | Counted in the rates | Gap |
+| 12 months to | Published | Companies with a SIREN | Gap | With notices without a SIREN | Gap |
 |---|---|---|---|---|---|
 | August 2026 | 70,766 | 66,639 | -5.8% | 70,999 | +0.3% |
 | December 2025 | 68,502 | 64,811 | -5.4% | 69,100 | +0.9% |
 | December 2019 | 51,145 | 48,329 | -5.5% | 51,518 | +0.7% |
 | December 2014 | 62,564 | 57,701 | -7.8% | 62,486 | -0.1% |
 
+These counts include agriculture, as the published ones do. The rates leave it out: 69,184 failures in
+August 2026.
+
 At every year end since 2009 the counted total is between -0.2% and +1.4% of the published one. By
 department the mean gap is 1.8% (August 2026), against 7.5% with identified companies only.
 
 **Sectors.** A notice without a SIREN has no sector, so sector rates are too low, and unevenly: less
-than 1% in hotels and restaurants, 2% in trade, 8% in transport, 13% in construction and finance.
+than 1% in hotels and restaurants, 2% in trade, 8% in transport, 13% in construction and finance
+(August 2026). The gaps were larger before: up to 24% in education, health and social services in
+2016. They also vary by department, since notices without a SIREN make up to 17% of the failures of
+some rural departments.
 
 **Alsace-Moselle.** Local law also allows the bankruptcy of private individuals (code de commerce,
 article L670-1). In Bas-Rhin, Haut-Rhin and Moselle, the notices without a SIREN exceed the published
 figures by 7% to 26% depending on the year, so they are not counted there.
 
-**Unexplained.** Calvados stays 12% above the published figure, and Mayotte has no published series.
+**Unexplained.** Calvados stays 12% above the published figure. Mayotte has no published series, and its
+INSEE stock went from 1,711 companies in 2017 to 4,775 in 2024: its rate is shown but not ranked.
 
 ### Errors that the figures revealed
 
@@ -154,8 +161,8 @@ diffusion of their data. Therefore:
 
 - landing files and the RAW layer are never published, and only LOADER and TRANSFORMER can read them;
 - the SIREN stays in the warehouse and never reaches a published mart or the dashboard;
-- published results are aggregates. Counts from 1 to 4 are hidden because a rate on so few failures
-  is not reliable. This is not a protection: BODACC is public, and a hidden count can be found by
+- published results are aggregates. Counts below 5, zero included, are hidden because a rate on so
+  few failures is not reliable. This is not a protection: BODACC is public, and a hidden count can be found by
   subtraction;
 - the diffusion status used is the most recent one.
 

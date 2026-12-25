@@ -12,14 +12,15 @@ France.
 
 ![Failure rate by sector, October 2026](docs/images/overview.png)
 
-| 12 months to | Published by Banque de France | Counted here | Gap |
+| 12 months to | Published by Banque de France | Counted here, agriculture included | Gap |
 |---|---|---|---|
 | August 2026 | 70,766 | 70,999 | +0.3% |
 | December 2025 | 68,502 | 69,100 | +0.9% |
 | December 2019 | 51,145 | 51,518 | +0.7% |
 | December 2014 | 62,564 | 62,486 | -0.1% |
 
-By department, the mean gap is 1.8%.
+By department, the mean gap is 1.8%, from -9.9% to +12.1% (August 2026). The rates leave agriculture
+out, because INSEE publishes no number of active farms.
 
 ## Architecture
 
@@ -31,7 +32,7 @@ flowchart LR
         insee[INSEE<br/>active companies]
         bdf[Banque de France<br/>published failures]
     end
-    subgraph actions [GitHub Actions, every Monday]
+    subgraph actions [GitHub Actions, scheduled every Monday]
         python[Python ingestion<br/>checked Parquet files]
         dbt[dbt Core<br/>build and test]
     end
@@ -58,13 +59,14 @@ flowchart LR
 - **Loads can be run again.** A changed file replaces its former rows in one transaction. A file that
   lost rows, or a table with other columns, is refused.
 - **Incremental equals full.** Corrections and cancellations change the past. A test compares an
-  incremental run with a full rebuild, and was itself checked by breaking the models on purpose.
+  incremental run with a full rebuild, and `scripts/break_models.py` breaks the models on purpose to
+  prove that the test sees it.
 - **Write, audit, publish.** The dashboard only receives tables whose tests all passed.
 - **Least privilege.** One service user per program. A script compares the grants with an exact list,
   then tries what each role must not do.
 - **An outside control.** Every run compares the counts with Banque de France, by sector and by
-  department. This found an error that no test on totals could see: BODACC gives the department of the
-  court, not the one of the company.
+  department. The total was within 1% while some departments looked up to 22% safer than they are:
+  only the comparison by department showed it.
 
 ![Failure rate in construction by department](docs/images/map.png)
 
@@ -73,8 +75,8 @@ The reasons for each choice, the defects of the sources and the errors made on t
 
 ## Limits
 
-- Sector rates are too low, by up to 13% in construction and finance: a notice without a company
-  number has no sector.
+- Sector rates are too low, because a notice without a company number has no sector: by up to 13% in
+  August 2026, and more in earlier years.
 - Compare sectors or departments at one date, not years: the number of active companies grew by 54%
   between 2014 and 2024.
 - A rate is not a probability of default.

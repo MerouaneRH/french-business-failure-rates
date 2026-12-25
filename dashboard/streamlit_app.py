@@ -68,8 +68,8 @@ complete = all_months[~all_months["is_provisional"].astype(bool)]["month_end"]
 
 st.title("Défaillances d'entreprises en France")
 st.markdown(
-    '<p class="lead">Part des entreprises actives placées en redressement ou en liquidation '
-    "judiciaire au cours des 12 derniers mois, par secteur et par département.</p>",
+    '<p class="lead">Nombre d\'entreprises placées en redressement ou en liquidation judiciaire en '
+    "12 mois, pour 100 entreprises actives, par secteur et par département.</p>",
     unsafe_allow_html=True,
 )
 
@@ -105,9 +105,12 @@ def cell(sector_code: str, department_code: str) -> pd.Series:
 current, france = cell(sector, department), cell(ALL, ALL)
 history = data.history(sector, department)
 published = history.dropna(subset=["published_failures"])
+comparable = published[published["month_end"] <= month]
 
 if current["is_small_count"]:
     rate_note = "moins de 5 défaillances : taux non affiché"
+elif pd.isna(current["active_companies"]):
+    rate_note = "l'INSEE ne publie pas le stock de cette année"
 elif department != ALL and sector != ALL:
     same_sector = cell(sector, ALL)["failure_rate_pct"]
     rate_note = f"même secteur, France entière : {charts.french(same_sector, 2)} %"
@@ -115,7 +118,7 @@ elif department != ALL or sector != ALL:
     rate_note = f"France, tous secteurs : {charts.french(france['failure_rate_pct'], 2)} %"
 else:
     rate_note = ""
-stock_note = f"stock INSEE {int(current['stock_year'])}"
+scope = ", hors agriculture" if sector == ALL else ""
 tiles = [
     tile(
         "Taux de défaillance", f"{charts.french(current['failure_rate_pct'], 2)} %", rate_note, True
@@ -123,28 +126,37 @@ tiles = [
     tile(
         "Défaillances sur 12 mois",
         charts.french(current["failures_12m"]),
-        f"à fin {month_name(month)}",
+        f"à fin {month_name(month)}{scope}",
     ),
-    tile("Entreprises actives", charts.french(current["active_companies"]), stock_note),
+    tile(
+        "Entreprises actives",
+        charts.french(current["active_companies"]),
+        f"stock INSEE {int(current['stock_year'])}{scope}",
+    ),
 ]
-if published.empty:
+gap = None
+if comparable.empty:
     tiles.append(
         tile("Écart avec la Banque de France", "n. d.", "pas de chiffre publié à ce niveau")
     )
 else:
-    last = published.iloc[-1]
-    # The published total also counts agriculture, which has no rate here.
-    reference = data.reconciliation()
-    line = reference[
-        (reference["sector_code"] == sector) & (reference["department_code"] == department)
-    ].iloc[0]
-    note = f"12 mois à fin {month_name(line['period_end'])}"
-    tiles.append(
-        tile("Écart avec la Banque de France", f"{signed(line['counted_gap_pct'])} %", note)
-    )
+    last = comparable.iloc[-1]
+    gap = last["counted_gap_pct"]
+    included = ", agriculture comprise" if sector == ALL else ""
+    note = f"12 mois à fin {month_name(last['month_end'])}{included}"
+    tiles.append(tile("Écart avec la Banque de France", f"{signed(gap)} %", note))
 st.markdown(f'<div class="tiles">{"".join(tiles)}</div>', unsafe_allow_html=True)
 if month not in set(complete):
     st.caption("Mois provisoire : une partie des jugements récents n'est pas encore publiée.")
+if department in ("57", "67", "68"):
+    st.caption(
+        "Alsace-Moselle : les annonces sans SIREN ne sont pas comptées, car le droit local permet "
+        "aussi la faillite de particuliers."
+    )
+if department != ALL and gap is not None and abs(gap) > 8:
+    st.caption("Écart élevé avec le chiffre publié : lisez ce taux avec prudence.")
+if department != ALL and published.empty and sector == ALL:
+    st.caption("Aucun chiffre publié ne permet de contrôler ce département.")
 
 place = "France entière" if department == ALL else department_names[department]
 st.header("Quels secteurs sont les plus touchés ?")
@@ -169,7 +181,10 @@ table(
 
 st.header("Où ?")
 what = "Tous les secteurs" if sector == ALL else sector_names[sector]
-st.caption(f"Taux de défaillance par département. {what}, {month_name(month)}.")
+st.caption(
+    f"Défaillances sur 12 mois pour 100 entreprises actives. {what}, {month_name(month)}. "
+    "L'échelle de couleur change avec le secteur."
+)
 by_department = rates[(rates["sector_code"] == sector) & (rates["department_code"] != ALL)].copy()
 by_department["department_name"] = by_department["department_code"].map(department_names)
 map_column, list_column = st.columns([1.9, 1])
@@ -177,11 +192,23 @@ map_column.altair_chart(
     charts.department_map(data.outlines(), by_department, department),
     width="stretch",
 )
-grey = "En gris : moins de 5 défaillances. " if by_department["is_small_count"].any() else ""
+grey = (
+    "En gris : moins de 5 défaillances, ou stock INSEE absent. "
+    if by_department["failure_rate_pct"].isna().any()
+    else ""
+)
 map_column.caption(f"{grey}Paris et sa petite couronne sont agrandis à droite.")
+if sector != ALL:
+    map_column.caption(
+        "Les annonces sans SIREN n'ont pas de secteur et manquent ici. Elles sont rares à Paris, "
+        "mais dépassent 15 % des défaillances dans certains départements ruraux."
+    )
 ranked = by_department.dropna(subset=["failure_rate_pct"]).sort_values(
     "failure_rate_pct", ascending=False
 )
+# A department without any published figure (Mayotte) cannot be checked: it is not ranked.
+controlled = set(data.reconciliation()["department_code"])
+checked = ranked[ranked["department_code"].isin(controlled)]
 for title, part in (
     ("Les plus élevés", ranked.head(8)),
     ("Les plus faibles", ranked.tail(5)[::-1]),
@@ -196,31 +223,34 @@ for title, part in (
 table(ranked, {"department_code": "Code", "department_name": "Département"} | RATE_COLUMNS)
 
 st.header("Depuis 2014")
+compared = "" if published.empty else ", comparé au chiffre de la Banque de France"
+farming = ", agriculture comprise" if sector == ALL and not published.empty else ""
 st.caption(
-    f"Nombre de défaillances sur 12 mois. {place}, {what[0].lower() + what[1:]}. "
+    f"Nombre de défaillances sur 12 mois{compared}. "
+    f"{place}, {what[0].lower() + what[1:]}{farming}. "
     "Les taux ne se comparent pas d'une année à l'autre : le nombre d'entreprises actives de "
     "l'INSEE a augmenté de 54 % entre 2014 et 2024."
 )
 st.altair_chart(charts.history_lines(history, month), width="stretch")
-if sector == ALL:
-    st.caption(
-        "La Banque de France compte aussi l'agriculture, absente ici : l'INSEE ne publie pas le "
-        "nombre d'exploitations actives."
-    )
 table(
     history.sort_values("month_end", ascending=False).assign(
         month=lambda f: f["month_end"].dt.strftime("%m/%Y")
     ),
     {
         "month": "12 mois à fin",
-        "failures_12m": "Ce projet",
+        "failures_12m": f"Ce projet{scope}",
+        "counted_failures": "Ce projet, comparable",
         "published_failures": "Banque de France",
     },
 )
 
 st.header("Combien échouent après leur création ?")
 form = st.radio("Forme juridique", list(FORMS), horizontal=True, label_visibility="collapsed")
-st.caption("Part des entreprises créées une année donnée qui ont connu au moins une défaillance.")
+st.caption(
+    "Part des entreprises créées une année donnée qui ont connu au moins une défaillance. Les "
+    "défaillances ont fortement baissé en 2020 et 2021, ce qui abaisse les courbes qui traversent "
+    "ces années. N'en déduisez pas que les entreprises récentes sont plus solides."
+)
 cohort = data.cohorts(FORMS[form])
 st.altair_chart(charts.cohort_lines(cohort, COHORT_YEARS), width="stretch")
 if FORMS[form] == "sole_trader":
@@ -242,20 +272,26 @@ table(
 st.header("Peut-on s'y fier ?")
 gaps = data.reconciliation()
 total = gaps[(gaps["sector_code"] == ALL) & (gaps["department_code"] == ALL)].iloc[0]
-by_place = gaps[(gaps["department_code"] != ALL)]["counted_gap_pct"].abs().mean()
+by_place = gaps[gaps["department_code"] != ALL]["counted_gap_pct"]
+verdict = (
+    "Le total est juste."
+    if abs(total["counted_gap_pct"]) <= 3
+    else "Le total s'écarte du chiffre publié."
+)
 text_column, gap_column = st.columns([1, 1.15])
 text_column.markdown(
     f"""
-**Le total est juste.** {charts.french(total["counted_failures"])} défaillances comptées, contre
+**{verdict}** {charts.french(total["counted_failures"])} défaillances comptées, contre
 {charts.french(total["published_failures"])} publiées par la Banque de France
 ({signed(total["counted_gap_pct"])} %), sur 12 mois à fin {month_name(total["period_end"])}.
-Par département, l'écart moyen est de {charts.french(by_place, 1)} %.
+Par département, l'écart moyen est de {charts.french(by_place.abs().mean(), 1)} %, et va de
+{signed(by_place.min())} % à {signed(by_place.max())} %.
 
 **Les taux par secteur sont trop bas.** Une annonce sans numéro SIREN n'a pas de secteur connu.
 Le graphique montre la part qui manque.
 
-**Ce n'est pas une probabilité.** Une entreprise défaillante est comptée même si l'INSEE ne la
-voyait pas active.
+**Ce n'est pas une probabilité.** Le taux rapporte des défaillances à un stock. Une entreprise
+défaillante est comptée même si l'INSEE ne la voyait pas active.
 """
 )
 gap_column.caption("Défaillances publiées qui manquent dans chaque secteur, en %")

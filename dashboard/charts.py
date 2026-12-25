@@ -137,11 +137,18 @@ def department_map(features: list[dict], frame: pd.DataFrame, selected: str) -> 
 
 
 def history_lines(frame: pd.DataFrame, month: pd.Timestamp) -> alt.Chart:
-    """Our count as a line, the published one as a dashed reference."""
+    """Our count as a line, the published one as a dashed reference.
+
+    Where a published figure exists, both lines cover the same companies and stop at its last month.
+    """
+    compared = frame["published_failures"].notna().any()
+    if compared:
+        frame = frame.dropna(subset=["published_failures"])
+    frame = frame.assign(ours=frame["counted_failures" if compared else "failures_12m"])
     ours, theirs = "Ce projet", "Banque de France"
     data = pd.concat(
         [
-            frame.assign(source=ours, value=frame["failures_12m"]),
+            frame.assign(source=ours, value=frame["ours"]),
             frame.assign(source=theirs, value=frame["published_failures"]),
         ]
     ).dropna(subset=["value"])
@@ -182,16 +189,16 @@ def history_lines(frame: pd.DataFrame, month: pd.Timestamp) -> alt.Chart:
             opacity=alt.condition(hover, alt.value(0.6), alt.value(0)),
             tooltip=[
                 alt.Tooltip("month_end:T", title="12 mois à fin", format="%m/%Y"),
-                alt.Tooltip("failures_12m:Q", title=ours, format=",.0f"),
+                alt.Tooltip("ours:Q", title=ours, format=",.0f"),
                 alt.Tooltip("published_failures:Q", title=theirs, format=",.0f"),
             ],
         )
         .add_params(hover)
     )
     chosen = (
-        alt.Chart(frame[frame["month_end"] == month].dropna(subset=["failures_12m"]))
+        alt.Chart(frame[frame["month_end"] == month].dropna(subset=["ours"]))
         .mark_point(filled=True, size=80, color=BLUE, opacity=1)
-        .encode(x="month_end:T", y="failures_12m:Q")
+        .encode(x="month_end:T", y="ours:Q")
     )
     return styled((lines + rule + chosen).properties(height=300))
 
